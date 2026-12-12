@@ -939,6 +939,7 @@ function showResult(data){
 
   // ── Gamification hooks — AFTER loadVideos so hideQuiz doesn't wipe data ──
   gamUpdateStreak();
+  data._scanId = window._lastScanId;   // quiz answers are saved against this scan
   window._lastScanData = data;
   showQuizTrigger(data);
 }
@@ -1171,6 +1172,10 @@ function showQuiz(data) {
     xpAmount:     computeXP(data.concept, data.confidence),
     concept:      (data.concept || data.display_name || '').toLowerCase(),
     confidence:   data.confidence || 0.7,
+    data,
+    choices:      [],
+    // The quiz can open again when the video ends: only the first go is saved.
+    logAnswers:   !data._quizAnswered,
   };
 
   document.getElementById('quiz-title').textContent =
@@ -1198,9 +1203,24 @@ function showQuiz(data) {
   }, 200);
 }
 
+// Pilot quiz logging (12 Dec 2026): saves which options the child tapped, in the
+// background. A failure here must never affect the quiz or the XP.
+function logQuizTap(selectedIndex) {
+  try {
+    quizState.choices.push(selectedIndex);
+    quizState.data._quizAnswered = true;
+    if (!quizState.logAnswers || !quizState.data._scanId) return;
+    fetch('/api/quiz', {
+      method:'POST', headers:{'Content-Type':'application/json'}, keepalive:true,
+      body:JSON.stringify({ scan_id:quizState.data._scanId, choices:quizState.choices }),
+    }).catch(() => {});
+  } catch (e) {}
+}
+
 function handleQuizAnswer(selectedIndex) {
   if (!quizState.active) return;
   quizState.attempts++;
+  logQuizTap(selectedIndex);
 
   const opts = document.querySelectorAll('.quiz-opt');
   const fb   = document.getElementById('quiz-feedback');

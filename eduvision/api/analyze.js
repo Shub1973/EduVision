@@ -7,6 +7,10 @@ const Anthropic = require("@anthropic-ai/sdk");
 const crypto = require("crypto");
 const { logScan, startImageUpload } = require("./_lib/scanLogger");
 const { checkQuizFaith } = require("./_lib/quizGuard");
+// The live prompt (v3.8). tools/replay_compare.js --prompt v3.8 uses the same file,
+// so there is only one copy. prompt_v38.js builds on prompt_v37.js, prompt_v36.js and
+// prompt_v35.js: all four must be in git, or every scan fails after a deploy.
+const { buildPromptV38 } = require("../tools/prompt_v38.js");
 
 // ─── Model ────────────────────────────────────────────────────────────────────
 // Chosen 15 Oct 2026 from a 35-photo replay: Haiku 5.5 answered in a median of
@@ -123,8 +127,9 @@ module.exports = async function handler(req, res) {
 
   // ─── Prompt versions ──────────────────────────────────────────────────────
   // V1 is the original (~868 input tokens). V2 is trimmed (~300) and adds
-  // explicit output-length caps. V3 (the default since 15 Oct 2026) is the
+  // explicit output-length caps. V3 (the default 15 Oct - Dec 2026) is the
   // prompt tested with Haiku 5.5, plus tougher-but-fair quiz distractors.
+  // The default is now v3.8 (quiz difficulty pass), in tools/prompt_v38.js.
   //
   // Why: after capping the uploaded image at 896x504, OUTPUT tokens were
   // 55-61% of the cost of a scan (360 tok English / 463 Hindi at $10/MTok,
@@ -135,9 +140,8 @@ module.exports = async function handler(req, res) {
   // minimum to cache and this prompt is below it, so cache_control would be
   // silently ignored. (Haiku 4.5's minimum is 4,096 - further out of reach.)
   //
-  // Set PROMPT_VERSION=v1 or v2 in the Vercel env to fall back (then redeploy so
-  // the new value is picked up). Delete V1 and V2 once V3 is confirmed good in
-  // the field.
+  // Set PROMPT_VERSION=v1, v2 or v3 in the Vercel env to fall back (then redeploy
+  // so the new value is picked up). v3 is the previous live prompt, v3.4.1.
   const PROMPT_V1 = `You are an educational concept detector for a real-time learning app.
 Look at this camera frame and identify the most prominent educational concept visible.
 This could be a physical object (lever, pulley, magnet, drawing compass), a diagram (fraction bar, cell diagram, circuit), text on a board, or a recognisable scene.
@@ -189,7 +193,7 @@ QUIZ RULES:
 
 If there is no clear educational content (blank wall, random clutter, a person's face): set has_educational_content false, confidence below 0.4, and quiz_question null.`;
 
-  // ─── Prompt V3 (v3.4, live from 21 Oct 2026) ───────────────────────────────
+  // ─── Prompt V3 (v3.4, live from 21 Oct 2026; now only the v3 fallback) ─────
   // v3.4 = the 15 Oct v3 prompt plus the fixes from the Bengali internal review
   // (21 Oct 2026): a guarded Bengali culture glossary (dhak vs dhol, Bankura
   // horse etc.), more Bengali textbook terms, textbook-exact descriptions
@@ -257,11 +261,13 @@ If no concept qualifies: concept "none", has_educational_content false, confiden
 
   const prompt = process.env.PROMPT_VERSION === "v1" ? PROMPT_V1
                : process.env.PROMPT_VERSION === "v2" ? PROMPT_V2
-               : PROMPT_V3;
+               : process.env.PROMPT_VERSION === "v3" ? PROMPT_V3
+               : buildPromptV38(lang, langInstruction);
   // Recorded with every scan so pilot data says which prompt produced it.
   const promptVersion = process.env.PROMPT_VERSION === "v1" ? "v1"
                       : process.env.PROMPT_VERSION === "v2" ? "v2"
-                      : "v3.4.1";
+                      : process.env.PROMPT_VERSION === "v3" ? "v3.4.1"
+                      : "v3.8";
 
   // Speed change (3 Nov 2026): start saving the photo to R2 now, in parallel
   // with the AI call, instead of after it (that added 1.3-2.1 s per scan).
@@ -294,25 +300,57 @@ If no concept qualifies: concept "none", has_educational_content false, confiden
       params.output_config = { effort: "low" };
     }
     const message = await client.messages.create(params);
+    let parsed = parseReply(message);
+    let inTokens  = message.usage && message.usage.input_tokens;
+    let outTokens = message.usage && message.usage.output_tokens;
+
+    // ── One retry for a bad quiz ────────────────────────────────────────────
+    // If the reply is not valid JSON, or its quiz is not three options with a
+    // valid answer, ask once more. If the retry is no better, keep whichever
+    // reply could be read and drop its quiz: the app then shows "no quiz".
+    // maxRetries 0 stops the SDK adding retries of its own; the timeout keeps a
+    // slow retry inside Vercel's 30 s limit, so the first answer is not lost.
+    const problem = quizProblem(parsed);
+    let quizRetry = null;   // saved with the scan: null = no retry, "worked" or "failed"
+    if (problem) {
+      console.warn(`QUIZ_RETRY concept=${parsed ? parsed.concept : "?"} lang=${lang} reason=${problem}`);
+      let second = null;
+      let retryProblem;
+      try {
+        const retry = await client.messages.create(params, { maxRetries: 0, timeout: QUIZ_RETRY_TIMEOUT_MS });
+        // Both calls are paid for, so the logged token counts cover both.
+        if (retry.usage) {
+          inTokens  = (inTokens  || 0) + (retry.usage.input_tokens  || 0);
+          outTokens = (outTokens || 0) + (retry.usage.output_tokens || 0);
+        }
+        second = parseReply(retry);
+        retryProblem = quizProblem(second);
+        // The retry looked at the photo again and found nothing to teach: that is
+        // no quiz either, so keep the first reply if there was one.
+        if (!retryProblem && parsed && !second.quiz_question) retryProblem = "retry found no concept";
+      } catch (e) {
+        retryProblem = "retry call failed: " + e.message;
+      }
+      if (!retryProblem) {
+        parsed = second;
+        quizRetry = "worked";
+      } else {
+        quizRetry = "failed";
+        parsed = parsed || second;
+        console.warn(`QUIZ_RETRY_FAILED concept=${parsed ? parsed.concept : "?"} lang=${lang} reason=${retryProblem}`);
+        if (parsed) parsed.quiz_question = null;
+      }
+    }
 
     // ── Latency measurement ─────────────────────────────────────────────────
-    // aiMs = time spent in the Anthropic call only (the number the 3s budget
-    // applies to). Cold starts add extra time to the first request after idle,
-    // so judge on the median of several warm scans, not on a single reading.
+    // aiMs = time spent in the Anthropic call only, including the quiz retry if
+    // there was one (the number the 3s budget applies to). Cold starts add extra
+    // time to the first request after idle, so judge on the median of several
+    // warm scans, not on a single reading.
     // aiMs, the model and token counts are also saved on the scan's Neon row
     // (below), so pilot data outlives the ~3 days Vercel keeps logs.
     const aiMs = Date.now() - tStart;
     const LATENCY_BUDGET_MS = 3000;
-    const raw   = message.content.map((b) => b.text || "").join("").trim();
-    const clean = raw.replace(/```json|```/g, "").trim();
-
-    let parsed;
-    try {
-      parsed = JSON.parse(clean);
-    } catch {
-      const match = clean.match(/\{[\s\S]+\}/);
-      parsed = match ? JSON.parse(match[0]) : null;
-    }
 
     if (!parsed) {
       return res.status(502).json({ error: "Could not parse AI response" });
@@ -366,8 +404,9 @@ If no concept qualifies: concept "none", has_educational_content false, confiden
         model:        message.model || MODEL,   // the model the API says it used
         promptVersion,
         aiMs,
-        inTokens:      message.usage && message.usage.input_tokens,
-        outTokens:     message.usage && message.usage.output_tokens,
+        inTokens,
+        outTokens,
+        quizRetry,
       });
     } catch (e) {
       console.error("SCAN_LOG_FAILED", e.message);
@@ -381,8 +420,9 @@ If no concept qualifies: concept "none", has_educational_content false, confiden
       lang,
       ai_ms:      aiMs,
       total_ms:   totalMs,
-      in_tokens:  message.usage && message.usage.input_tokens,
-      out_tokens: message.usage && message.usage.output_tokens,
+      in_tokens:  inTokens,
+      out_tokens: outTokens,
+      quiz_retry: !!problem,
       over_3s:    aiMs > LATENCY_BUDGET_MS,
     };
     // Grep Vercel logs for AI_LATENCY; slow ones are also logged as warnings
@@ -407,6 +447,35 @@ If no concept qualifies: concept "none", has_educational_content false, confiden
     return res.status(500).json({ error: "AI analysis failed: " + err.message });
   }
 };
+
+// ─── Reading the reply and checking the quiz ──────────────────────────────────
+const QUIZ_RETRY_TIMEOUT_MS = 10_000;
+
+// The reply's JSON object, or null if it cannot be read.
+function parseReply(message) {
+  const raw   = message.content.map((b) => b.text || "").join("").trim();
+  const clean = raw.replace(/```json|```/g, "").trim();
+  const match = clean.match(/\{[\s\S]+\}/);
+  for (const text of [clean, match && match[0]]) {
+    try {
+      const value = JSON.parse(text);
+      if (value && typeof value === "object" && !Array.isArray(value)) return value;
+    } catch { /* try the next one */ }
+  }
+  return null;
+}
+
+// Why the quiz cannot be used, or null if it is fine. A photo with nothing to
+// teach has no quiz by design. Same test as quiz_ok in tools/replay_compare.js.
+function quizProblem(parsed) {
+  if (!parsed) return "reply is not valid JSON";
+  const q = parsed.quiz_question;
+  if (!q) return parsed.has_educational_content ? "quiz missing" : null;
+  if (!Array.isArray(q.options)) return "quiz has no options list";
+  if (q.options.length !== 3) return `quiz has ${q.options.length} options`;
+  if (!Number.isInteger(q.answer_index) || q.answer_index < 0 || q.answer_index > 2) return "quiz has no valid answer_index";
+  return null;
+}
 
 // ─── Pilot student code ───────────────────────────────────────────────────────
 // Trims and upper-cases what the child typed ("ags-023 " -> "AGS-023"). Accepts

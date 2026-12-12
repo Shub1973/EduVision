@@ -46,7 +46,7 @@ function startImageUpload(scanId, imageBase64, mediaType) {
   return { imageKey, done };
 }
 
-async function logScan({ scanId, lang, imageBase64, mediaType, parsed, model, promptVersion, aiMs, inTokens, outTokens, imageUpload, studentCode }) {
+async function logScan({ scanId, lang, imageBase64, mediaType, parsed, model, promptVersion, aiMs, inTokens, outTokens, imageUpload, studentCode, quizRetry }) {
   const sql = getSql();
   if (!sql) return; // DATABASE_URL not set yet — no-op by design
 
@@ -62,6 +62,35 @@ async function logScan({ scanId, lang, imageBase64, mediaType, parsed, model, pr
   const subject    = parsed.subject || null;
   const hasContent = !!parsed.has_educational_content;
   const key        = stored ? imageKey : null;
+
+  // Quiz logging (12 Dec 2026): the quiz exactly as the child sees it, i.e. after
+  // analyze.js has shuffled the options, so the choices saved later by
+  // logQuizAnswer() match it. Until the quiz migration in neon_scans_schema.sql has
+  // been run, this falls through to the insert below and the quiz is not saved.
+  const quiz = parsed.quiz_question || null;
+  try {
+    await sql`
+      INSERT INTO scans (
+        id, lang, concept, confidence, subject, has_educational_content, image_key,
+        model, prompt_version, ai_ms, in_tokens, out_tokens,
+        student_code, school_code,
+        description, quiz_question, quiz_options, quiz_answer_index, quiz_retry
+      ) VALUES (
+        ${scanId}, ${lang || null}, ${concept}, ${confidence}, ${subject}, ${hasContent}, ${key},
+        ${model || null}, ${promptVersion || null}, ${intOrNull(aiMs)}, ${intOrNull(inTokens)}, ${intOrNull(outTokens)},
+        ${studentCode || null},
+        (SELECT school_code FROM pilot_students WHERE student_code = ${studentCode || null} AND active),
+        ${parsed.description || null}, ${quiz ? quiz.question || null : null},
+        ${quiz ? JSON.stringify(quiz.options) : null}::jsonb, ${quiz ? intOrNull(quiz.answer_index) : null},
+        ${quizRetry || null}
+      )
+      ON CONFLICT (id) DO NOTHING
+    `;
+    return;
+  } catch (e) {
+    if (!isMissingColumn(e) && !isMissingTable(e)) throw e;
+    console.warn("SCAN_LOG_NO_QUIZ_SCHEMA run the quiz migration in neon_scans_schema.sql; saving the row without the quiz");
+  }
 
   // Pilot student code (21 Nov 2026). school_code is looked up from
   // pilot_students in the same INSERT, so there is no extra round trip. An
@@ -149,4 +178,25 @@ async function logYoutubeResult(scanId, hit) {
   }
 }
 
-module.exports = { logScan, startImageUpload, logDikshaResult, logYoutubeResult };
+// Quiz logging (12 Dec 2026): the options the child tapped, first and second try.
+// choices = [first] or [first, second], as positions in quiz_options. Only the
+// child's first go is kept: COALESCE never overwrites a saved choice.
+async function logQuizAnswer(scanId, choices) {
+  const sql = getSql();
+  if (!sql || !scanId) return;
+  const [first, second = null] = choices;
+  try {
+    await sql`
+      UPDATE scans
+      SET quiz_choice_1    = COALESCE(quiz_choice_1, ${first}),
+          quiz_choice_2    = COALESCE(quiz_choice_2, ${second}),
+          quiz_answered_at = COALESCE(quiz_answered_at, now())
+      WHERE id = ${scanId} AND quiz_question IS NOT NULL
+    `;
+  } catch (e) {
+    if (!isMissingColumn(e)) throw e;
+    console.warn("QUIZ_LOG_SKIPPED run the quiz migration in neon_scans_schema.sql");
+  }
+}
+
+module.exports = { logScan, startImageUpload, logDikshaResult, logYoutubeResult, logQuizAnswer };

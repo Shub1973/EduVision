@@ -79,3 +79,35 @@ CREATE INDEX IF NOT EXISTS idx_scans_school_code  ON scans (school_code);
 --   SELECT school_code, student_code, count(*) AS scans,
 --          count(DISTINCT created_at::date) AS active_days
 --   FROM scans WHERE school_code IS NOT NULL GROUP BY 1,2 ORDER BY 1,2;
+
+-- Quiz logging for the pilot (12 Dec 2026). Safe to run more than once.
+-- analyze.js saves the quiz with the scan; api/quiz.js adds the child's choices.
+-- Choices and quiz_answer_index are positions (0-2) in quiz_options, as shown to the child.
+ALTER TABLE scans
+  ADD COLUMN IF NOT EXISTS description       TEXT,
+  ADD COLUMN IF NOT EXISTS quiz_question     TEXT,        -- NULL = no quiz for this scan
+  ADD COLUMN IF NOT EXISTS quiz_options      JSONB,       -- ["...","...","..."]
+  ADD COLUMN IF NOT EXISTS quiz_answer_index SMALLINT,    -- the correct option
+  ADD COLUMN IF NOT EXISTS quiz_retry        TEXT,        -- NULL = no retry needed, 'worked' or 'failed'
+  ADD COLUMN IF NOT EXISTS quiz_choice_1     SMALLINT,    -- first tap; NULL = quiz not answered
+  ADD COLUMN IF NOT EXISTS quiz_choice_2     SMALLINT,    -- second tap, only after a wrong first one
+  ADD COLUMN IF NOT EXISTS quiz_answered_at  TIMESTAMPTZ;
+
+-- Quiz difficulty (pilot students only): % right on the first and within two tries.
+--   SELECT s.prompt_version, s.lang, p.grade,
+--          count(*)                                                                  AS answered,
+--          round(100.0 * avg((s.quiz_choice_1 = s.quiz_answer_index)::int))          AS pct_first_try,
+--          round(100.0 * avg((s.quiz_answer_index = s.quiz_choice_1
+--                OR coalesce(s.quiz_answer_index = s.quiz_choice_2, FALSE))::int))   AS pct_within_two
+--   FROM scans s JOIN pilot_students p ON p.student_code = s.student_code
+--   WHERE s.quiz_choice_1 IS NOT NULL GROUP BY 1,2,3 ORDER BY 1,2,3;
+--
+-- 20 random quizzes from the last week, to read for fairness:
+--   SELECT concept, description, quiz_question, quiz_options,
+--          quiz_options ->> quiz_answer_index::int AS correct, quiz_options ->> quiz_choice_1::int AS child_chose
+--   FROM scans WHERE quiz_choice_1 IS NOT NULL AND created_at > now() - interval '7 days'
+--   ORDER BY random() LIMIT 20;
+--
+-- How often the quiz retry was needed, and whether it worked:
+--   SELECT coalesce(quiz_retry, 'not needed') AS retry, count(*) FROM scans
+--   WHERE prompt_version = 'v3.8' GROUP BY 1;
