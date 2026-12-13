@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 840" width="1920" height="840" font-family="Segoe UI, Arial, sans-serif"><title>How CurioX works: five steps and the funder renewal loop</title><rect width="1920" height="840" fill="#fff"/>
+<text x="40" y="78" font-size="46" font-weight="700" fill="#14213D">How CurioX works: from one scan to a report</text>
+<rect x="40" y="130" width="320" height="400" rx="22" fill="#F2F7FF" stroke="#0062FF" stroke-width="3"/>
+<circle cx="80" cy="172" r="23" fill="#0062FF"/><text x="80" y="181" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<g transform="translate(200.0,242)" fill="none" stroke="#0062FF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><rect x="-44" y="-26" width="88" height="60" rx="10"/><path d="M-18 -26 l8 -14 h20 l8 14"/><circle cx="0" cy="4" r="17"/></g>
+<text x="200.0" y="360" font-size="38" font-weight="700" fill="#14213D" text-anchor="middle">Scan</text>
+<text x="200.0" y="412" font-size="27" fill="#4A5568" text-anchor="middle">The child points the</text>
+<text x="200.0" y="448" font-size="27" fill="#4A5568" text-anchor="middle">camera at an object or</text>
+<text x="200.0" y="484" font-size="27" fill="#4A5568" text-anchor="middle">textbook page</text>
+<path d="M368 330 h34" stroke="#0062FF" stroke-width="7"/><path d="M396 314 l18 16 l-18 16 z" fill="#0062FF"/>
+<rect x="420" y="130" width="320" height="400" rx="22" fill="#F2F7FF" stroke="#0062FF" stroke-width="3"/>
+<circle cx="460" cy="172" r="23" fill="#0062FF"/><text x="460" y="181" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<g transform="translate(580.0,242)" fill="none" stroke="#0062FF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M-44 -34 h88 a8 8 0 0 1 8 8 v42 a8 8 0 0 1 -8 8 h-50 l-20 18 v-18 h-18 a8 8 0 0 1 -8 -8 v-42 a8 8 0 0 1 8 -8 z"/><path d="M-28 -14 h56 M-28 4 h38"/></g>
+<text x="580.0" y="360" font-size="38" font-weight="700" fill="#14213D" text-anchor="middle">Understand</text>
+<text x="580.0" y="412" font-size="27" fill="#4A5568" text-anchor="middle">CurioX explains it in</text>
+<text x="580.0" y="448" font-size="27" fill="#4A5568" text-anchor="middle">English, Hindi or</text>
+<text x="580.0" y="484" font-size="27" fill="#4A5568" text-anchor="middle">Bengali</text>
+<path d="M748 330 h34" stroke="#0062FF" stroke-width="7"/><path d="M776 314 l18 16 l-18 16 z" fill="#0062FF"/>
+<rect x="800" y="130" width="320" height="400" rx="22" fill="#F2F7FF" stroke="#0062FF" stroke-width="3"/>
+<circle cx="840" cy="172" r="23" fill="#0062FF"/><text x="840" y="181" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<g transform="translate(960.0,242)" fill="none" stroke="#0062FF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><rect x="-48" y="-32" width="96" height="66" rx="10"/><path d="M-12 -16 L20 1 L-12 18 Z" fill="#0062FF"/></g>
+<text x="960.0" y="360" font-size="38" font-weight="700" fill="#14213D" text-anchor="middle">Watch</text>
+<text x="960.0" y="412" font-size="27" fill="#4A5568" text-anchor="middle">A short video on</text>
+<text x="960.0" y="448" font-size="27" fill="#4A5568" text-anchor="middle">the same topic</text>
+<text x="960.0" y="484" font-size="27" fill="#4A5568" text-anchor="middle"></text>
+<path d="M1128 330 h34" stroke="#0062FF" stroke-width="7"/><path d="M1156 314 l18 16 l-18 16 z" fill="#0062FF"/>
+<rect x="1180" y="130" width="320" height="400" rx="22" fill="#F2F7FF" stroke="#0062FF" stroke-width="3"/>
+<circle cx="1220" cy="172" r="23" fill="#0062FF"/><text x="1220" y="181" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<g transform="translate(1340.0,242)" fill="none" stroke="#0062FF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle r="38"/><path d="M-18 1 L-5 15 L19 -13"/></g>
+<text x="1340.0" y="360" font-size="38" font-weight="700" fill="#14213D" text-anchor="middle">Check</text>
+<text x="1340.0" y="412" font-size="27" fill="#4A5568" text-anchor="middle">One quiz question,</text>
+<text x="1340.0" y="448" font-size="27" fill="#4A5568" text-anchor="middle">with a second try</text>
+<text x="1340.0" y="484" font-size="27" fill="#4A5568" text-anchor="middle"></text>
+<path d="M1508 330 h34" stroke="#0062FF" stroke-width="7"/><path d="M1536 314 l18 16 l-18 16 z" fill="#0062FF"/>
+<rect x="1560" y="130" width="320" height="400" rx="22" fill="#F2F7FF" stroke="#0062FF" stroke-width="3"/>
+<circle cx="1600" cy="172" r="23" fill="#0062FF"/><text x="1600" y="181" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+<g transform="translate(1720.0,242)" fill="none" stroke="#0062FF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><rect x="-34" y="-40" width="68" height="80" rx="8"/><path d="M-17 24 v-16 M0 24 v-32 M17 24 v-46"/></g>
+<text x="1720.0" y="360" font-size="38" font-weight="700" fill="#14213D" text-anchor="middle">Teacher report</text>
+<text x="1720.0" y="412" font-size="27" fill="#4A5568" text-anchor="middle">The teacher gets a</text>
+<text x="1720.0" y="448" font-size="27" fill="#4A5568" text-anchor="middle">report on usage and</text>
+<text x="1720.0" y="484" font-size="27" fill="#4A5568" text-anchor="middle">quiz results</text>
+<g fill="none" stroke="#C98A00" stroke-width="7" stroke-linejoin="round"><path d="M1720.0 540 V725.0 H1386"/><path d="M560 725.0 H200.0 V562"/></g>
+<path d="M1390 708.0 L1368 725.0 L1390 742.0 Z" fill="#C98A00"/><path d="M183.0 564 L200.0 542 L217.0 564 Z" fill="#C98A00"/>
+<rect x="560" y="650" width="800" height="150" rx="22" fill="#FFF8E6" stroke="#C98A00" stroke-width="3"/>
+<text x="960.0" y="716" font-size="38" font-weight="700" fill="#14213D" text-anchor="middle">Funder sees results and renews</text><text x="960.0" y="762" font-size="27" fill="#4A5568" text-anchor="middle">Progress reports support the next year of funding</text>
+<text x="1552.0" y="771.0" font-size="27" fill="#4A5568" text-anchor="middle">Results</text><text x="380.0" y="771.0" font-size="27" fill="#4A5568" text-anchor="middle">More children scan</text></svg>
