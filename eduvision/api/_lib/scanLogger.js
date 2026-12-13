@@ -1,6 +1,7 @@
 // api/_lib/scanLogger.js
 // Closes the instrumentation gap documented in curiox-codebase-reference.md:
-// every scan writes its image to R2 and a metadata row to Neon; diksha.js
+// every scan writes a metadata row to Neon (and, for active pilot students only,
+// its image to R2); diksha.js
 // updates that row with hit-vs-fallback once it knows the answer.
 //
 // scan_id is generated client-side in index.html (analyzeFrame()) and
@@ -34,28 +35,47 @@ const intOrNull = (n) => (Number.isFinite(n) ? Math.round(n) : null);
 // it; logScan() then only waits for whatever is left of the upload and writes
 // the small Neon row. An upload error no longer loses the row: it is saved
 // with image_key null.
-function startImageUpload(scanId, imageBase64, mediaType) {
-  if (!getSql()) return null; // logging not configured — same no-op as logScan
+//
+// Pilot students only (12 Dec 2026): a photo is saved only if the scan's student
+// code is active in pilot_students. No code, an unknown or inactive code, or a
+// failed lookup all mean the photo is NOT saved. The lookup also runs in parallel
+// with the AI call, so it adds no wait in the normal case.
+function startImageUpload(scanId, imageBase64, mediaType, studentCode) {
+  const sql = getSql();
+  if (!sql || !studentCode) return null; // logging not configured, or not a pilot scan
   const ext = mediaType === "image/png" ? "png" : "jpg";
   const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD, UTC
   const imageKey = `scans/${date}/${scanId}.${ext}`;
-  const done = putScanImage(imageKey, imageBase64, mediaType).catch((e) => {
+  const done = isActivePilotStudent(sql, studentCode).then((active) =>
+    active ? putScanImage(imageKey, imageBase64, mediaType) : false
+  ).catch((e) => {
     console.error("SCAN_IMAGE_UPLOAD_FAILED", e.message);
     return false;
   });
   return { imageKey, done };
 }
 
-async function logScan({ scanId, lang, imageBase64, mediaType, parsed, model, promptVersion, aiMs, inTokens, outTokens, imageUpload, studentCode, quizRetry }) {
+// Never throws: if the lookup fails, the answer is "no", so no photo is saved.
+async function isActivePilotStudent(sql, studentCode) {
+  try {
+    const rows = await sql`SELECT 1 FROM pilot_students WHERE student_code = ${studentCode} AND active`;
+    return rows.length > 0;
+  } catch (e) {
+    console.error("PILOT_LOOKUP_FAILED photo not saved:", e.message);
+    return false;
+  }
+}
+
+async function logScan({ scanId, lang, parsed, model, promptVersion, aiMs, inTokens, outTokens, imageUpload, studentCode, quizRetry }) {
   const sql = getSql();
   if (!sql) return; // DATABASE_URL not set yet — no-op by design
 
   // Wait for the photo upload (normally already finished, since it started
   // before the AI call) so the row is honest about it: image_key null if the
-  // upload failed, rather than pointing at nothing.
-  const upload = imageUpload || startImageUpload(scanId, imageBase64, mediaType);
-  const stored = upload ? await upload.done : false;
-  const imageKey = upload ? upload.imageKey : null;
+  // upload failed or was skipped (not an active pilot student), rather than
+  // pointing at nothing. Never start an upload here: a skipped one must stay skipped.
+  const stored = imageUpload ? await imageUpload.done : false;
+  const imageKey = imageUpload ? imageUpload.imageKey : null;
 
   const concept    = parsed.concept || null;
   const confidence = typeof parsed.confidence === "number" ? parsed.confidence : null;

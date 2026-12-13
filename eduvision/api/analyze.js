@@ -272,8 +272,10 @@ If no concept qualifies: concept "none", has_educational_content false, confiden
   // Speed change (3 Nov 2026): start saving the photo to R2 now, in parallel
   // with the AI call, instead of after it (that added 1.3-2.1 s per scan).
   // startImageUpload never throws; logScan below waits for it to finish.
+  // Only pilot students' photos are saved: the student code must be active in
+  // pilot_students (checked in startImageUpload). Every scan still gets its row.
   const scanId = scan_id || crypto.randomUUID();
-  const imageUpload = startImageUpload(scanId, imageBase64, mediaType);
+  const imageUpload = startImageUpload(scanId, imageBase64, mediaType, studentCode);
 
   const tStart = Date.now();
   try {
@@ -399,7 +401,7 @@ If no concept qualifies: concept "none", has_educational_content false, confiden
     // Wrapped so a logging failure never turns into a failed scan for the child.
     try {
       await logScan({
-        scanId, lang, imageBase64, mediaType, parsed, imageUpload,
+        scanId, lang, parsed, imageUpload,
         studentCode,                             // NULL outside the pilot
         model:        message.model || MODEL,   // the model the API says it used
         promptVersion,
