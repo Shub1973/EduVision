@@ -699,11 +699,16 @@ function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { re
 function lsSet(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} }
 function getStudentCode() { return lsGet('cx_student'); }
 function isPilotPhone() { return lsGet('cx_pilot') === '1'; }
+// Shared device mark (Tracker #29 decision, 18 Dec 2026): a lab computer or a
+// school/teacher phone is opened once with ?shared=1 (e.g. ?pilot=1&shared=1)
+// and remembers it; ?shared=0 removes the mark. Only marked devices time out.
+function isSharedDevice() { return lsGet('cx_shared') === '1'; }
 
 // ── Shared pilot devices (Tracker #29, 18 Dec 2026) ──────────────────────────
 // A lab computer or a school/teacher phone is used by several children in turn.
-// "Next student" (or no activity for INACTIVITY_TIMEOUT_MIN minutes) clears the
-// stored code and asks for one again. XP, streak and discoveries are kept per
+// "Next student" (all pilot devices) or, on devices marked shared (?shared=1),
+// no activity for INACTIVITY_TIMEOUT_MIN minutes clears the stored code and
+// asks for one again. A child's own phone (not marked) has no time-out. XP, streak and discoveries are kept per
 // student code (see gamKey), so a child who comes back gets their own progress.
 // Only pilot phones are affected; normal use has no button and no time-out.
 const INACTIVITY_TIMEOUT_MIN = 10;   // ← change the time-out here
@@ -760,7 +765,7 @@ function nextStudent(reason) {
 }
 
 function checkInactivity() {
-  if (!isPilotPhone() || !getStudentCode()) return;
+  if (!isPilotPhone() || !isSharedDevice() || !getStudentCode()) return;
   if (analyzing) { noteActivity(); return; }
   if (Date.now() - lastActivity >= INACTIVITY_TIMEOUT_MS) nextStudent('timeout');
 }
@@ -779,19 +784,21 @@ function initStudentCode() {
   const p = new URLSearchParams(location.search);
   const fromUrl = (p.get('code') || '').trim().toUpperCase();
   migrateGamToStudent();
+  if (p.get('shared') === '1') lsSet('cx_shared', '1');
+  else if (p.get('shared') === '0') lsSet('cx_shared', '');
   // Browser closed and opened again later on a shared computer: the stored code
   // has timed out too. (A ?code= from a QR card below still sets the new code.)
   const lastSeen = parseInt(lsGet('cx_last_active') || '0', 10);
-  if (isPilotPhone() && getStudentCode() && lastSeen && Date.now() - lastSeen >= INACTIVITY_TIMEOUT_MS) {
+  if (isPilotPhone() && isSharedDevice() && getStudentCode() && lastSeen && Date.now() - lastSeen >= INACTIVITY_TIMEOUT_MS) {
     lsSet('cx_student', '');
     clearGuestProgress();
   }
   noteActivity();
   if (p.has('pilot') || fromUrl) lsSet('cx_pilot', '1');
   if (fromUrl && STUDENT_CODE_RE.test(fromUrl)) lsSet('cx_student', fromUrl);
-  if (p.has('code') || p.has('pilot')) {
+  if (p.has('code') || p.has('pilot') || p.has('shared')) {
     // Keep the code out of bookmarks and the home-screen shortcut.
-    p.delete('code'); p.delete('pilot');
+    p.delete('code'); p.delete('pilot'); p.delete('shared');
     const q = p.toString();
     try { history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); } catch (e) {}
   }
