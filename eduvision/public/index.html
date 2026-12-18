@@ -179,7 +179,10 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 9999; background:
 #scan-again-btn:hover { transform:scale(1.04); box-shadow:0 0 28px rgba(0,245,160,0.5); }
 #cam-error p { font-size:0.82rem; color:var(--muted); line-height:1.6; }
 /* Pilot student code (21 Nov 2026) */
-#student-chip { position:absolute; left:10px; bottom:12px; z-index:30; background:rgba(0,0,0,0.55) !important; backdrop-filter:blur(8px); display:none; align-items:center; gap:4px; font-family:'JetBrains Mono',monospace; font-size:0.7rem; font-weight:700; color:var(--text); background:var(--surface2); border:1px solid var(--border); padding:6px 10px; border-radius:100px; flex-shrink:0; white-space:nowrap; cursor:pointer; }
+#student-bar { position:absolute; left:10px; top:58px; z-index:60; /* top-left, under the logo: at the bottom it hit the Snap button on phones */ /* above #cam-off-overlay and #cam-error, so it can be tapped after a scan */ display:flex; align-items:center; gap:6px; }
+#next-student-btn { display:none; font-family:'Space Grotesk',sans-serif; font-size:0.72rem; font-weight:700; color:#000; background:var(--accent); border:none; padding:6px 12px; border-radius:100px; cursor:pointer; white-space:nowrap; }
+#next-student-btn.show { display:block; }
+#student-chip { background:rgba(0,0,0,0.55) !important; backdrop-filter:blur(8px); display:none; align-items:center; gap:4px; font-family:'JetBrains Mono',monospace; font-size:0.7rem; font-weight:700; color:var(--text); background:var(--surface2); border:1px solid var(--border); padding:6px 10px; border-radius:100px; flex-shrink:0; white-space:nowrap; cursor:pointer; }
 #student-chip.show { display:flex; }
 #code-overlay { display:none; position:fixed; inset:0; background:rgba(5,5,8,0.85); z-index:9995; align-items:center; justify-content:center; padding:20px; backdrop-filter:blur(6px); }
 #code-overlay.show { display:flex; }
@@ -236,7 +239,10 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 9999; background:
         <button id="snap-btn" onclick="captureNow()"></button>
       </div>
     </div>
-    <div id="student-chip" onclick="openCodeDialog()" title="Student code">👤 <span id="student-chip-text"></span></div>
+    <div id="student-bar">
+      <div id="student-chip" onclick="openCodeDialog()" title="Student code">👤 <span id="student-chip-text"></span></div>
+      <button id="next-student-btn" onclick="nextStudent()"></button>
+    </div>
     <div id="flash"></div>
     <div id="cam-error"><div style="font-size:2.5rem">📷</div><p></p></div>
     <div id="cam-off-overlay">
@@ -369,6 +375,9 @@ const i18n = {
     codeInvalid:         'Please check the code: letters, numbers and - only.',
     codeChipEmpty:       'Add code',
     toastCodeSaved:      '✅ Code saved: {code}',
+    nextStudent:         'Next student ➜',
+    toastNextStudent:    '👋 Ready for the next student',
+    toastTimedOut:       '⏱ No activity for a while — enter your code',
     toastNotRecognized:  '🤔 Fun Object Not Recognized',
     toastSameConcept:    '📌 Same concept — video still playing',
     toastDetected:       '✅ {name} detected!',
@@ -408,6 +417,9 @@ const i18n = {
     codeInvalid:         'कोड जाँचें: केवल अक्षर, अंक और -।',
     codeChipEmpty:       'कोड जोड़ें',
     toastCodeSaved:      '✅ कोड सेव हुआ: {code}',
+    nextStudent:         'अगला विद्यार्थी ➜',
+    toastNextStudent:    '👋 अगले विद्यार्थी के लिए तैयार',
+    toastTimedOut:       '⏱ काफ़ी देर से कुछ नहीं हुआ — अपना कोड डालें',
     toastNotRecognized:  '🤔 वस्तु पहचानी नहीं गई',
     toastSameConcept:    '📌 यही विषय — वीडियो चल रहा है',
     toastDetected:       '✅ {name} पहचाना गया!',
@@ -447,6 +459,9 @@ const i18n = {
     codeInvalid:         'কোডটি দেখো: শুধু অক্ষর, সংখ্যা আর -।',
     codeChipEmpty:       'কোড দাও',
     toastCodeSaved:      '✅ কোড সেভ হয়েছে: {code}',
+    nextStudent:         'পরের শিক্ষার্থী ➜',
+    toastNextStudent:    '👋 পরের শিক্ষার্থীর জন্য তৈরি',
+    toastTimedOut:       '⏱ অনেকক্ষণ কিছু হয়নি — নিজের কোড দাও',
     toastNotRecognized:  '🤔 বস্তুটি চেনা যায়নি',
     toastSameConcept:    '📌 একই বিষয় — ভিডিও চলছে',
     toastDetected:       '✅ {name} শনাক্ত হয়েছে!',
@@ -685,9 +700,93 @@ function lsSet(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.remov
 function getStudentCode() { return lsGet('cx_student'); }
 function isPilotPhone() { return lsGet('cx_pilot') === '1'; }
 
+// ── Shared pilot devices (Tracker #29, 18 Dec 2026) ──────────────────────────
+// A lab computer or a school/teacher phone is used by several children in turn.
+// "Next student" (or no activity for INACTIVITY_TIMEOUT_MIN minutes) clears the
+// stored code and asks for one again. XP, streak and discoveries are kept per
+// student code (see gamKey), so a child who comes back gets their own progress.
+// Only pilot phones are affected; normal use has no button and no time-out.
+const INACTIVITY_TIMEOUT_MIN = 10;   // ← change the time-out here
+const INACTIVITY_TIMEOUT_MS  = INACTIVITY_TIMEOUT_MIN * 60 * 1000;
+const GAM_KEYS = ['cx_xp', 'cx_disc', 'cx_streak', 'cx_lastDate'];
+let lastActivity = Date.now(), lastActivitySaved = 0;
+
+// Progress of a pilot phone used without a code ("Skip for now") stays under the
+// plain keys and is not kept from one child to the next.
+function clearGuestProgress() { GAM_KEYS.forEach(k => lsSet(k, '')); }
+
+// One-time move, on the first load of this version: progress stored before
+// per-student keys existed goes to the code the phone has now.
+function migrateGamToStudent() {
+  if (lsGet('cx_gam_per_student')) return;
+  const code = getStudentCode();
+  if (code && isPilotPhone()) {
+    GAM_KEYS.forEach(k => {
+      const v = lsGet(k);
+      if (v && !lsGet(k + '__' + code)) lsSet(k + '__' + code, v);
+      lsSet(k, '');
+    });
+  }
+  lsSet('cx_gam_per_student', '1');
+}
+
+function noteActivity() {
+  lastActivity = Date.now();
+  if (lastActivity - lastActivitySaved > 5000) {   // throttle storage writes
+    lastActivitySaved = lastActivity;
+    lsSet('cx_last_active', String(lastActivity));
+  }
+}
+
+// Clears what the previous child had on screen: result, video, quiz (so its XP
+// cannot go to the next child), and turns the camera back on.
+function resetSessionView() {
+  window._lastScanData = null;
+  hideQuiz();
+  hideQuizTrigger();
+  if (lastConcept || !stream) resumeCamera();
+}
+
+function nextStudent(reason) {
+  if (!isPilotPhone()) return;
+  if (analyzing) return;            // let the running scan finish first
+  lsSet('cx_student', '');
+  clearGuestProgress();
+  resetSessionView();
+  gamRender();
+  renderStudentChip();
+  openCodeDialog();
+  toast(_t(reason === 'timeout' ? 'toastTimedOut' : 'toastNextStudent'));
+}
+
+function checkInactivity() {
+  if (!isPilotPhone() || !getStudentCode()) return;
+  if (analyzing) { noteActivity(); return; }
+  if (Date.now() - lastActivity >= INACTIVITY_TIMEOUT_MS) nextStudent('timeout');
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(ev =>
+    window.addEventListener(ev, noteActivity, { capture: true, passive: true }));
+  // A video playing counts as activity (a child watching does not touch the screen).
+  const dkv = document.getElementById('dk-video');
+  if (dkv) dkv.addEventListener('timeupdate', () => { if (!dkv.paused) noteActivity(); });
+  setInterval(checkInactivity, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkInactivity(); });
+});
+
 function initStudentCode() {
   const p = new URLSearchParams(location.search);
   const fromUrl = (p.get('code') || '').trim().toUpperCase();
+  migrateGamToStudent();
+  // Browser closed and opened again later on a shared computer: the stored code
+  // has timed out too. (A ?code= from a QR card below still sets the new code.)
+  const lastSeen = parseInt(lsGet('cx_last_active') || '0', 10);
+  if (isPilotPhone() && getStudentCode() && lastSeen && Date.now() - lastSeen >= INACTIVITY_TIMEOUT_MS) {
+    lsSet('cx_student', '');
+    clearGuestProgress();
+  }
+  noteActivity();
   if (p.has('pilot') || fromUrl) lsSet('cx_pilot', '1');
   if (fromUrl && STUDENT_CODE_RE.test(fromUrl)) lsSet('cx_student', fromUrl);
   if (p.has('code') || p.has('pilot')) {
@@ -697,6 +796,7 @@ function initStudentCode() {
     try { history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); } catch (e) {}
   }
   renderStudentChip();
+  gamRender();   // show this student's XP (or a clean start)
   if (isPilotPhone() && !getStudentCode()) openCodeDialog();
 }
 
@@ -706,6 +806,11 @@ function renderStudentChip() {
   const code = getStudentCode();
   chip.classList.toggle('show', !!code || isPilotPhone());
   document.getElementById('student-chip-text').textContent = code || _t('codeChipEmpty');
+  const next = document.getElementById('next-student-btn');
+  if (next) {
+    next.textContent = _t('nextStudent');
+    next.classList.toggle('show', isPilotPhone());
+  }
 }
 
 function openCodeDialog() {
@@ -733,8 +838,12 @@ function saveCodeDialog() {
     err.style.display = 'block';
     return;
   }
+  const previous = getStudentCode();
   lsSet('cx_student', code);
   lsSet('cx_pilot', '1');
+  // Changing the code through the chip is also a change of child.
+  if (previous && previous !== code) resetSessionView();
+  gamRender();
   closeCodeDialog();
   toast(_t('toastCodeSaved', { code }));
 }
@@ -962,20 +1071,30 @@ function levelName(lvl) {
   return currentLang === 'hi' ? lvl.nameHi : currentLang === 'bn' ? (lvl.nameBn || lvl.name) : lvl.name;
 }
 
+// Tracker #29: with a student code the keys carry it (cx_xp__AGS-023), so each
+// child on a shared device has their own XP, streak and discoveries. Without a
+// code (normal use) the keys are unchanged.
+function gamKey(k) {
+  const code = getStudentCode();
+  return code ? k + '__' + code : k;
+}
+
 function gamLoad() {
+  let disc = [];
+  try { disc = JSON.parse(localStorage.getItem(gamKey('cx_disc')) || '[]'); } catch (e) {}
   return {
-    xp:          parseInt(localStorage.getItem('cx_xp')    || '0'),
-    discoveries: JSON.parse(localStorage.getItem('cx_disc') || '[]'),
-    streak:      parseInt(localStorage.getItem('cx_streak') || '0'),
-    lastDate:    localStorage.getItem('cx_lastDate') || '',
+    xp:          parseInt(localStorage.getItem(gamKey('cx_xp'))    || '0'),
+    discoveries: Array.isArray(disc) ? disc : [],
+    streak:      parseInt(localStorage.getItem(gamKey('cx_streak')) || '0'),
+    lastDate:    localStorage.getItem(gamKey('cx_lastDate')) || '',
   };
 }
 
 function gamSave(g) {
-  localStorage.setItem('cx_xp',      g.xp);
-  localStorage.setItem('cx_disc',    JSON.stringify(g.discoveries));
-  localStorage.setItem('cx_streak',  g.streak);
-  localStorage.setItem('cx_lastDate', g.lastDate);
+  localStorage.setItem(gamKey('cx_xp'),      g.xp);
+  localStorage.setItem(gamKey('cx_disc'),    JSON.stringify(g.discoveries));
+  localStorage.setItem(gamKey('cx_streak'),  g.streak);
+  localStorage.setItem(gamKey('cx_lastDate'), g.lastDate);
 }
 
 function getLevelIndex(xp) {
@@ -1120,6 +1239,8 @@ window.addEventListener('message', function(e) {
     const state = msg.info && typeof msg.info === 'object'
       ? msg.info.playerState
       : msg.info;
+    // Video playing counts as activity for the shared-device time-out.
+    if (state === 1 || (msg.info && typeof msg.info === 'object' && typeof msg.info.currentTime === 'number')) noteActivity();
     if (isStateChange && state === 0) {
       onVideoEnded();
     }
