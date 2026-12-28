@@ -234,4 +234,21 @@ async function logQuizAnswer(scanId, choices) {
   }
 }
 
-module.exports = { logScan, startImageUpload, logDikshaResult, logYoutubeResult, logQuizAnswer };
+// Tracker #31 (28 Dec 2026): how the picture was taken. width/height are the size
+// before the app scales it down; ms is from the tap to the picture being ready.
+async function logCapture(scanId, { method, width, height, ms }) {
+  const sql = getSql();
+  if (!sql || !scanId) return;
+  try {
+    await sql`
+      UPDATE scans
+      SET capture_method = ${method}, capture_width = ${width}, capture_height = ${height}, capture_ms = ${ms}
+      WHERE id = ${scanId}
+    `;
+  } catch (e) {
+    if (!isMissingColumn(e)) throw e;
+    console.warn("CAPTURE_LOG_SKIPPED run the Tracker #31 migration in neon_scans_schema.sql");
+  }
+}
+
+module.exports = { logScan, startImageUpload, logDikshaResult, logYoutubeResult, logQuizAnswer, logCapture };
