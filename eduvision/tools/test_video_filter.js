@@ -26,7 +26,7 @@ const youtube = require(path.join(API, "youtube.js"));
 const v = (title, description = "", id = "id-" + title) => ({ id: { videoId: id }, snippet: { title, description, channelTitle: "c", thumbnails: {} } });
 const titles = (list, about) => filterVideos(list.map((x) => (typeof x === "string" ? v(x) : x)), about).map((x) => x.snippet.title);
 const keeps = (title, about) => assert.deepEqual(titles([title], about), [title]);
-const drops = (title, about) => assert.deepEqual(titles([title], about), []);
+const drops = (title, about) => /* title, or a whole video from v() */ assert.deepEqual(titles([title], about), []);
 const BOAT = { topic: "নৌকা", concept: "boat", subject: "Geography" };
 const BOAT_HI = { topic: "नाव", concept: "boat", subject: "Geography" };
 
@@ -57,7 +57,7 @@ const tests = {
     drops("नाव प्रतियोगी परीक्षा", BOAT_HI);
   },
   "videos about the concept are kept, with common word endings": () => {
-    for (const t of ["নৌকা কীভাবে ভাসে", "নৌকার ইতিহাস", "How boats float", "Types of Boat"]) keeps(t, BOAT);
+    for (const t of ["নৌকা কীভাবে ভাসে", "নৌকার গঠন", "How boats float", "Types of Boat"]) keeps(t, BOAT);
     for (const t of ["नाव कैसे तैरती है", "नावें और जहाज"]) keeps(t, BOAT_HI);
     keeps("पहिये का आविष्कार", { topic: "पहिया", concept: "wheel" });
     keeps("সালোকসংশ্লেষণ প্রক্রিয়া", { topic: "সালোকসংশ্লেষ", concept: "photosynthesis" });
@@ -72,6 +72,33 @@ const tests = {
     const about = { topic: "Water cycle", concept: "water cycle" };
     keeps("The Water Cycle for kids", about); drops("How to save water", about); drops("Motor cycle repair", about);
     keeps("Earth worm anatomy", { topic: "Earthworm", concept: "earthworm" });
+  },
+  "28 Dec phone test: the two off-topic boat videos are rejected": () => {
+    drops("১৫৭৫ সাল: মাত্র কয়েকশো নৌকা দিয়ে ঈসা খাঁ কীভাবে মোগলদের থামিয়েছিলেন? | বারো ভুঁইয়ার অজানা নৌযুদ্ধ", BOAT);
+    drops("Key Facts About the Niger River: Tragic Boat Incident, Geography, and Legacy", BOAT);
+    drops("১৫৭৫ সাল: নৌকা দিয়ে মোগলদের থামানো", BOAT);   // the year alone is enough
+  },
+  "news, accident, war and history are rejected, in title or description": () => {
+    for (const t of ["Boat accident today", "Boat news", "LIVE: boat race", "Boat race | Live", "🔴 Live boat race", "Breaking: boat sinks", "Boats of World War 2", "History of the boat", "In 1912 a boat sank",
+      "নৌকা দুর্ঘটনার খবর", "নৌকার ইতিহাস", "নৌকা যুদ্ধের গল্প"]) drops(t, BOAT);
+    for (const t of ["नाव दुर्घटना", "नाव समाचार", "नाव का इतिहास", "नाव युद्ध", "सन १८५७ की नाव", "१८५७ साल की नाव"]) drops(t, BOAT_HI);
+    drops(v("Big boat", "Latest news from the river"), BOAT); drops(v("বড় নৌকা", "নৌকা দুর্ঘটনার খবর"), BOAT);
+  },
+  "everyday and science uses of those words are kept": () => {
+    keeps("Where do fish live", { topic: "Fish", concept: "fish" });
+    keeps("Breaking down photosynthesis", { topic: "Photosynthesis", concept: "photosynthesis" });
+    keeps("Incident ray and reflected ray in a mirror", { topic: "Mirror", concept: "mirror" });
+    keeps("Boat 2024 সালের সিলেবাস", BOAT); keeps("1500 kg boat", BOAT); keeps("Boat warning lights", BOAT);
+  },
+  "a history scan may show history videos": () => {
+    for (const subject of ["History", "ইতিহাস", "इतिहास"]) keeps("১৫৭৫ সাল: নৌকা ও নৌযুদ্ধের ইতিহাস", { ...BOAT, subject });
+    keeps("War memorial", { topic: "War memorial", concept: "war memorial", subject: "Civics" });
+  },
+  "query asks for a lesson in the child's language, without the subject": async () => {
+    const q = async (query) => { await call(query, []); return searches[0].get("q"); };
+    assert.equal(await q({ ...BOAT, lang: "bn" }), "নৌকা কী এবং কীভাবে কাজ করে সহজ ভাষায়");
+    assert.equal(await q({ ...BOAT_HI, lang: "hi" }), "नाव क्या है और कैसे काम करता है आसान भाषा में");
+    assert.equal(await q({ topic: "Lever (tool)", subject: "Physics", lang: "en" }), "what is Lever and how does it work for kids");
   },
   "a maths scan may show maths videos, but not exam coaching": () => {
     const about = { topic: "ভগ্নাংশ", concept: "fractions", subject: "Mathematics" };

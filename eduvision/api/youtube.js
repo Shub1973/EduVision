@@ -6,7 +6,7 @@
 // Caches the filtered results for 6 hours per topic+concept+subject+lang.
 // FILTER_VERSION is part of the key: raise it whenever buildQuery() or
 // _lib/videoFilter.js changes, so results chosen by older rules are never served.
-const FILTER_VERSION = "f30";
+const FILTER_VERSION = "f30b";
 const cache = new Map(); // key → { videos, cachedAt }
 const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 hours
 
@@ -35,18 +35,15 @@ async function safeLogYoutube(scanId, video, lang, topic) {
 }
 
 // ─── Search query builder ─────────────────────────────────────────────────────
-// Builds the best YouTube search query for a given topic, subject and language.
-// No "explanation class" or similar for Bengali and Hindi: those words pull in
-// exam-coaching channels (Tracker #30).
-function buildQuery(topic, subject, lang) {
-  const context = subject ? `${topic} ${subject}` : topic;
-  if (lang === "hi") {
-    return `${context} हिंदी में`;
-  }
-  if (lang === "bn") {
-    return `${context} বাংলায়`;
-  }
-  return `${context} explained educational for students`;
+// Asks for a lesson about the thing itself: what it is and how it works. topic is
+// already in the child's language. The subject is left out because "boat Geography"
+// found river news and naval history, and words like "explanation class" are left
+// out because they pull in exam-coaching channels (Tracker #30).
+function buildQuery(topic, lang) {
+  const name = topic.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim() || topic;
+  if (lang === "hi") return `${name} क्या है और कैसे काम करता है आसान भाषा में`;
+  if (lang === "bn") return `${name} কী এবং কীভাবে কাজ করে সহজ ভাষায়`;
+  return `what is ${name} and how does it work for kids`;
 }
 
 // ─── Main handler ─────────────────────────────────────────────────────────────
@@ -89,7 +86,7 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({ error: "YouTube API key not configured on server." });
   }
 
-  const query = buildQuery(topic, subject, lang);
+  const query = buildQuery(topic, lang);
 
   try {
     const params = new URLSearchParams({

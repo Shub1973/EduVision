@@ -6,7 +6,10 @@
 // checked here before it is used:
 //   1. the title must not contain an exam-coaching word, or a maths word unless
 //      the scan itself is about maths;
-//   2. the title, or failing that the description, must name the concept.
+//   2. neither title nor description may contain a news, accident, war or history
+//      word, and the title may not name a past year, unless the scan is about
+//      history (28 Dec phone test: a naval battle and a "tragic boat incident");
+//   3. the title, or failing that the description, must name the concept.
 // Title matches are listed first. No result left = no video for this scan.
 //
 // Words are compared whole, allowing common endings (boat/boats, নৌকা/নৌকার,
@@ -27,6 +30,24 @@ const MATHS_TERMS = [
   "গণিত", "গনিত", "পাটিগণিত", "বীজগণিত", "অঙ্ক", "অংক", "ম্যাথ",
   "गणित", "अंकगणित", "बीजगणित", "मैथ", "मैथ्स",
 ];
+const NEWS_HISTORY_TERMS = [
+  "news", "breaking news", "live news", "live update", "headlines", "incident", "tragic", "tragedy", "accident", "capsized",
+  "war", "wars", "warfare", "battle", "history", "historic", "historical",
+  "খবর", "সংবাদ", "নিউজ", "ব্রেকিং", "লাইভ", "দুর্ঘটনা", "মর্মান্তিক", "নৌকাডুবি",
+  "যুদ্ধ", "নৌযুদ্ধ", "মুক্তিযুদ্ধ", "বিশ্বযুদ্ধ", "মহাযুদ্ধ", "লড়াই", "ইতিহাস", "ঐতিহাসিক",
+  "समाचार", "खबर", "न्यूज़", "ब्रेकिंग", "लाइव", "दुर्घटना", "हादसा",
+  "युद्ध", "नौयुद्ध", "विश्वयुद्ध", "महायुद्ध", "लड़ाई", "इतिहास", "ऐतिहासिक",
+];
+// Physics, not news: "incident ray" and the like.
+const INCIDENT_PHYSICS = /\bincident\s+(?=(?:rays?|light|angles?|waves?|beams?)\b)/g;
+// "live" and "breaking" are everyday words ("where fish live", "breaking down food"),
+// so they count only as a label: "LIVE: ...", "... | Live", "🔴 Live".
+const NEWS_LABEL = /(?:^|[|:\[(\-–—🔴])\s*(?:live|breaking)\s*(?:$|[|:\])!\-–—])|🔴\s*(?:live|breaking)\b/iu;
+// A year up to 1999 used as a headline: "১৫৭৫ সাল", "सन 1857", "In 1912", "1912: ...".
+// Later years are left alone: they are usually a syllabus year.
+const YEAR_HEADLINE = /(?<!\p{N})1\d{3}(?!\p{N})\s*(?:সাল|সন|খ্রিস্টাব্দ|साल|ईस्वी|ई\.)|(?:^|\s)(?:সন|सन्?|in|year)\s+1\d{3}(?!\p{N})|^\s*1\d{3}\s*[:\-–—|]/u;
+const HISTORY_SUBJECTS = ["history", "historical", "ইতিহাস", "इतिहास"];
+
 // A scan with one of these in its subject or concept may show maths videos.
 const MATHS_SUBJECTS = [...MATHS_TERMS, "geometry", "trigonometry", "statistics", "জ্যামিতি", "ত্রিকোণমিতি", "ज्यामिति", "त्रिकोणमिति"];
 
@@ -58,6 +79,9 @@ const generic = new Set(GENERIC_WORDS.map(normalise));
 const endings = {};
 for (const [script, list] of Object.entries(ENDINGS)) endings[script] = new Set(list.map(normalise));
 
+// ১৫৭৫ and १५७५ → 1575
+const plainDigits = (text) => text.replace(/[\u09E6-\u09EF\u0966-\u096F]/g, (d) => String((d.charCodeAt(0) - 6) % 16));
+
 function words(text) {
   return (normalise(text).match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter((w) => !joining.has(w));
 }
@@ -79,6 +103,7 @@ function hasPhrase(textWords, phraseWords) {
 }
 const compile = (terms) => terms.map(words);
 const examTerms = compile(EXAM_TERMS), mathsTerms = compile(MATHS_TERMS), mathsSubjects = compile(MATHS_SUBJECTS);
+const newsHistoryTerms = compile(NEWS_HISTORY_TERMS), historySubjects = compile(HISTORY_SUBJECTS);
 const hasAny = (textWords, phrases) => phrases.some((p) => hasPhrase(textWords, p));
 
 // The names a video may use for the concept: the one the child sees (Bengali or
@@ -102,17 +127,26 @@ function namesConcept(textWords, names) {
   });
 }
 
+function isNewsOrHistory(text) {
+  return NEWS_LABEL.test(decodeEntities(text)) || hasAny(words(normalise(text).replace(INCIDENT_PHYSICS, "")), newsHistoryTerms);
+}
+
 // items: results of the YouTube search API. Returns the ones that may be shown.
 function filterVideos(items, { topic, concept, subject }) {
   const names = conceptNames([topic, concept]);
   const aboutMaths = [subject, topic, concept].some((t) => hasAny(words(t), mathsSubjects));
   const blocked = (w) => hasAny(w, examTerms) || (!aboutMaths && hasAny(w, mathsTerms));
 
+  // Also allowed when the scanned thing itself has such a name (a war memorial).
+  const aboutHistory = hasAny(words(subject), historySubjects) || isNewsOrHistory(topic) || isNewsOrHistory(concept);
+
   const inTitle = [], inDescription = [];
   for (const item of items) {
     if (!item || !item.id || !item.id.videoId || !item.snippet) continue;
     const title = words(item.snippet.title);
     if (blocked(title)) continue;
+    if (!aboutHistory && (isNewsOrHistory(item.snippet.title) || isNewsOrHistory(item.snippet.description) ||
+        YEAR_HEADLINE.test(plainDigits(normalise(item.snippet.title))))) continue;
     if (namesConcept(title, names)) { inTitle.push(item); continue; }
     // The description is weaker evidence, so it must be free of those words too.
     const description = words(item.snippet.description);
