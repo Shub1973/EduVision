@@ -90,6 +90,20 @@ const tests = {
     keeps("Incident ray and reflected ray in a mirror", { topic: "Mirror", concept: "mirror" });
     keeps("Boat 2024 সালের সিলেবাস", BOAT); keeps("1500 kg boat", BOAT); keeps("Boat warning lights", BOAT);
   },
+  "28 Dec phone test: dream-meaning and AI-video titles are rejected": () => {
+    drops("স্বপ্নে নৌকায় উঠতে, চড়তে ও নামতে দেখা এবং জাহাজ দেখা, ব্যাখ্যা কি জানুন || To dream a boa…", BOAT);
+    drops("Ai দিয়ে কিভাবে বাঘের ভিডিও বানাবেন। [সম্পূর্ণ প্রসেস] Ai Shorts@BackdropLOOP", { topic: "বাঘ", concept: "tiger", subject: "Biology" });
+  },
+  "dream, AI, how-to-make-video, Shorts and clickbait titles are rejected": () => {
+    for (const t of ["Boat in a dream", "Dreams about boats", "স্বপ্নে নৌকা", "AI boat video", "Boat made with Ai", "নৌকার ভিডিও বানাবেন",
+      "Boat #shorts", "Boat Shorts", "OMG boat!", "Boat prank"]) drops(t, BOAT);
+    for (const t of ["सपने में नाव", "सपना नाव", "नाव का वीडियो कैसे बनाएं", "AI नाव"]) drops(t, BOAT_HI);
+  },
+  "lessons that only look like those words are kept": () => {
+    keeps("Understanding the Computer Keyboard + Fun Quiz for Kids", { topic: "Computer keyboard", concept: "keyboard", subject: "Computer" });
+    keeps("Boats and ships: short lesson", BOAT); keeps("Short circuit explained", { topic: "Short circuit", concept: "short circuit" });
+    keeps("Dream catcher craft", { topic: "Dream catcher", concept: "dream catcher" });
+  },
   "a history scan may show history videos": () => {
     for (const subject of ["History", "ইতিহাস", "इतिहास"]) keeps("১৫৭৫ সাল: নৌকা ও নৌযুদ্ধের ইতিহাস", { ...BOAT, subject });
     keeps("War memorial", { topic: "War memorial", concept: "war memorial", subject: "Civics" });
