@@ -381,14 +381,14 @@ const i18n = {
     nextStudent:         'Next student ➜',
     toastNextStudent:    '👋 Ready for the next student',
     toastTimedOut:       '⏱ No activity for a while — enter your code',
-    toastNotRecognized:  '🤔 Fun Object Not Recognized',
+    toastTryAgain:       '🔄 Let’s try again — hold it closer',
     toastSameConcept:    '📌 Same concept — video still playing',
     toastDetected:       '✅ {name} detected!',
     toastHindi:          '🇮🇳 हिंदी वीडियो',
     toastEnglish:        '🇬🇧 English Videos',
-    notRecognizedName:   'Fun Object!',
-    notRecognizedSubj:   'Not Recognized',
-    notRecognizedDesc:   'This object was not recognized. Try a different angle, or scan something else!',
+    tryAgainName:        'Let’s try again!',
+    tryAgainSubj:        'Not clear yet',
+    tryAgainDesc:        'I could not see it clearly. Hold it closer or show it from the side, then tap Scan Again.',
     langIndicator:       'ENGLISH VIDEOS',
     ytLoading:           'Searching YouTube…',
     ytVideosLoading:     'Loading videos…',
@@ -426,14 +426,14 @@ const i18n = {
     nextStudent:         'अगला विद्यार्थी ➜',
     toastNextStudent:    '👋 अगले विद्यार्थी के लिए तैयार',
     toastTimedOut:       '⏱ काफ़ी देर से कुछ नहीं हुआ — अपना कोड डालें',
-    toastNotRecognized:  '🤔 वस्तु पहचानी नहीं गई',
+    toastTryAgain:       '🔄 फिर से कोशिश करें — थोड़ा पास लाएँ',
     toastSameConcept:    '📌 यही विषय — वीडियो चल रहा है',
     toastDetected:       '✅ {name} पहचाना गया!',
     toastHindi:          '🇮🇳 हिंदी वीडियो',
     toastEnglish:        '🇬🇧 English Videos',
-    notRecognizedName:   'अज्ञात वस्तु!',
-    notRecognizedSubj:   'पहचान नहीं हुई',
-    notRecognizedDesc:   'यह वस्तु पहचानी नहीं गई। किसी दूसरे कोण से आज़माएँ, या कुछ और स्कैन करें!',
+    tryAgainName:        'चलो, फिर से कोशिश करें!',
+    tryAgainSubj:        'अभी साफ़ नहीं दिखा',
+    tryAgainDesc:        'यह साफ़ नहीं दिखा। इसे कैमरे के और पास लाएँ या बगल से दिखाएँ, फिर “फिर से स्कैन करें” दबाएँ।',
     langIndicator:       'हिंदी वीडियो चल रहे हैं',
     ytLoading:           'YouTube खोज रहे हैं…',
     ytVideosLoading:     'वीडियो लोड हो रहे हैं…',
@@ -471,15 +471,15 @@ const i18n = {
     nextStudent:         'পরের শিক্ষার্থী ➜',
     toastNextStudent:    '👋 পরের শিক্ষার্থীর জন্য তৈরি',
     toastTimedOut:       '⏱ অনেকক্ষণ কিছু হয়নি — নিজের কোড দাও',
-    toastNotRecognized:  '🤔 বস্তুটি চেনা যায়নি',
+    toastTryAgain:       '🔄 আবার চেষ্টা করো — আরও কাছে ধরো',
     toastSameConcept:    '📌 একই বিষয় — ভিডিও চলছে',
     toastDetected:       '✅ {name} শনাক্ত হয়েছে!',
     toastHindi:          '🇮🇳 হিন্দি ভিডিও',
     toastEnglish:        '🇬🇧 English Videos',
     toastBengali:        '🇮🇳 বাংলা ভিডিও',
-    notRecognizedName:   'অজানা বস্তু!',
-    notRecognizedSubj:   'চেনা যায়নি',
-    notRecognizedDesc:   'এই বস্তুটি চেনা যায়নি। অন্য দিক থেকে চেষ্টা করুন, বা অন্য কিছু স্ক্যান করুন!',
+    tryAgainName:        'চলো, আবার চেষ্টা করি!',
+    tryAgainSubj:        'এখনও স্পষ্ট নয়',
+    tryAgainDesc:        'জিনিসটা ভালো করে দেখা যায়নি। আরও কাছে ধরো বা পাশ থেকে দেখাও, তারপর “আবার স্ক্যান করুন” চাপো।',
     langIndicator:       'বাংলা ভিডিও চলছে',
     ytLoading:           'ভিডিও খোঁজা হচ্ছে…',
     ytVideosLoading:     'ভিডিও লোড হচ্ছে…',
@@ -522,12 +522,8 @@ function setLang(lang) {
 
   // If result card is visible, update its dynamic content in new language too
   if (lastConcept) {
-    if (lastConcept === '__not_recognized__') {
-      document.getElementById('concept-name').textContent    = _t('notRecognizedName');
-      document.getElementById('concept-subject').textContent = _t('notRecognizedSubj');
-      document.getElementById('concept-desc').textContent    = _t('notRecognizedDesc');
-      document.getElementById('lang-indicator').textContent  = _t('langIndicator');
-      document.getElementById('lang-indicator').className    = lang;
+    if (lastConcept === TRY_AGAIN) {
+      setTryAgainText();
     } else if (currentVideoSet) {
       loadVideos(currentVideoSet, false);
       toast(lang === 'hi' ? _t('toastHindi') : lang === 'bn' ? _t('toastBengali') : _t('toastEnglish'));
@@ -537,7 +533,7 @@ function setLang(lang) {
   // the current result has no quiz (e.g. "not recognised")
   const qWrap = document.getElementById('quiz-trigger-wrap');
   if (qWrap && qWrap.style.display !== 'none') {
-    if (lastConcept && lastConcept !== '__not_recognized__' && window._lastScanData) showQuizTrigger(window._lastScanData);
+    if (lastConcept && lastConcept !== TRY_AGAIN && window._lastScanData) showQuizTrigger(window._lastScanData);
     else hideQuizTrigger();
   }
   // Re-render gamification strip in new language
@@ -1008,6 +1004,40 @@ async function captureNow() {
   await analyzeFrame(canvas.toDataURL('image/jpeg', 0.75).split(',')[1]);
 }
 
+// ── Show the result, or ask to try again (28 Dec 2026) ───────────────────────
+// A named concept at or above MIN_CONFIDENCE is shown, with its video and quiz.
+// Anything else gets the "try again" card: no guess, video, quiz or XP.
+// has_educational_content is logged but not used here: the same boat came back
+// FALSE at 0.5 and TRUE at 0.8.
+const MIN_CONFIDENCE = 0.6;               // ← tune here (0 to 1)
+const TRY_AGAIN = '__not_recognized__';   // lastConcept while the "try again" card is up
+
+function isRecognised(data) {
+  const concept = String(data.concept || '').trim().toLowerCase();
+  return concept !== '' && concept !== 'none' && data.confidence >= MIN_CONFIDENCE;
+}
+
+function setTryAgainText() {
+  document.getElementById('concept-name').textContent    = _t('tryAgainName');
+  document.getElementById('concept-subject').textContent = _t('tryAgainSubj');
+  document.getElementById('concept-desc').textContent    = _t('tryAgainDesc');
+}
+
+function showTryAgain() {
+  lastConcept = TRY_AGAIN;   // keeps the card on screen when setScanning(false) runs
+  setTryAgainText();
+  document.getElementById('concept-emoji').textContent = '🔄';
+  document.getElementById('conf-pill').textContent = '—';
+  document.getElementById('topics-row').innerHTML = '';
+  document.getElementById('alt-row').innerHTML = '';
+  document.getElementById('lang-indicator').style.display = 'none';   // no videos here
+  document.getElementById('yt-iframe').src = '';
+  stopDkVideo();
+  setVideoAreaVisible(false);
+  hideQuizTrigger();
+  toast(_t('toastTryAgain'));
+}
+
 async function analyzeFrame(base64) {
   analyzing=true; setScanning(true);
   const vf=document.getElementById('viewfinder');
@@ -1019,33 +1049,11 @@ async function analyzeFrame(base64) {
     if(res.status===429){toast(_t('toastRateLimit'));return;}
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error||'Server error');}
     const parsed=await res.json();
-    if(!parsed.has_educational_content||parsed.confidence<0.45){
-  vf.classList.remove('locked','found');
-  toast(_t('toastNotRecognized'));
-  //Show the CARD first so layout is established before loading YouTube video
-  document.getElementById('idle-hint').style.display='none';
-  document.getElementById('scanning-state').style.display='none';
-  document.getElementById('result-card').style.display='flex';
-  document.getElementById('result-card').style.flexDirection='column';
-  document.getElementById('concept-emoji').textContent='🎬';
-  document.getElementById('concept-name').textContent=_t('notRecognizedName');
-  document.getElementById('concept-subject').textContent=_t('notRecognizedSubj');
-  document.getElementById('conf-pill').textContent='—';
-  document.getElementById('concept-desc').textContent=_t('notRecognizedDesc');
-  document.getElementById('topics-row').innerHTML='';
-  document.getElementById('lang-indicator').textContent=_t('langIndicator');
-  document.getElementById('lang-indicator').className=currentLang;
-  document.getElementById('alt-row').innerHTML='';
-  // 3 Nov 2026: no default video for a not-recognised scan (Shub's live test);
-  // the video area is hidden instead and comes back with the next recognised result.
-  document.getElementById('yt-iframe').src='';
-  stopDkVideo();
-  setVideoAreaVisible(false);
-  // set lastConcept so setScanning(false) in finally block does NOT hide the result-card
-  lastConcept = '__not_recognized__';
-  hideQuizTrigger();   // B2 fix: no quiz for a not-recognised result
-  stopCamera();
-} else {
+    if (!isRecognised(parsed)) {
+      vf.classList.remove('locked','found');
+      showTryAgain();
+      stopCamera();
+    } else {
       const concept=(parsed.concept||'').toLowerCase();
       vf.classList.remove('locked'); vf.classList.add('found');
       setTimeout(()=>{ vf.classList.remove('found'); }, 1800);
@@ -1116,6 +1124,7 @@ function showResult(data){
     const c=document.createElement('div'); c.className='topic-chip'; c.textContent=t; topicsEl.appendChild(c);
   });
 
+  document.getElementById('lang-indicator').style.display = '';   // hidden by "try again"
   updateLangIndicator();
 
   // Pass the concept string — YouTube API will search for it dynamically
