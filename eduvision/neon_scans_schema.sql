@@ -111,3 +111,15 @@ ALTER TABLE scans
 -- How often the quiz retry was needed, and whether it worked:
 --   SELECT coalesce(quiz_retry, 'not needed') AS retry, count(*) FROM scans
 --   WHERE prompt_version = 'v3.8' GROUP BY 1;
+
+-- Tracker #30 (28 Dec 2026): which YouTube video the app played for the scan.
+-- Set by api/youtube.js together with youtube_hit; NULL when there was no YouTube
+-- video (none suitable, or DIKSHA had one). Safe to run more than once.
+ALTER TABLE scans
+  ADD COLUMN IF NOT EXISTS youtube_video_id    TEXT,   -- open as https://youtu.be/<id>
+  ADD COLUMN IF NOT EXISTS youtube_video_title TEXT;
+
+-- Videos played in the last week, to check by eye:
+--   SELECT created_at, lang, concept, youtube_video_title, 'https://youtu.be/' || youtube_video_id AS link
+--   FROM scans WHERE youtube_video_id IS NOT NULL AND created_at > now() - interval '7 days'
+--   ORDER BY created_at DESC;

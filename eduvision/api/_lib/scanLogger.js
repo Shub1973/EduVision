@@ -183,9 +183,24 @@ async function logDikshaResult(scanId, hit) {
 //               as well, the child saw no video at all (a "blank video").
 // The two columns come from the C1 migration in neon_scans_schema.sql; until it
 // has been run this logs a warning and skips, so nothing else is affected.
-async function logYoutubeResult(scanId, hit) {
+// Tracker #30 (28 Dec 2026): video = { id, title } of the video the app plays, so
+// a wrong one can be found later; NULL on a miss. Until that migration has been
+// run, youtube_hit is still saved, without the video.
+async function logYoutubeResult(scanId, hit, video = null) {
   const sql = getSql();
   if (!sql || !scanId) return;
+  try {
+    await sql`
+      UPDATE scans
+      SET youtube_hit = ${hit}, youtube_checked_at = now(),
+          youtube_video_id = ${video ? video.id : null}, youtube_video_title = ${video ? video.title : null}
+      WHERE id = ${scanId}
+    `;
+    return;
+  } catch (e) {
+    if (!isMissingColumn(e)) throw e;
+    console.warn("YOUTUBE_LOG_NO_VIDEO_COLUMNS run the Tracker #30 migration in neon_scans_schema.sql; saving youtube_hit only");
+  }
   try {
     await sql`
       UPDATE scans
