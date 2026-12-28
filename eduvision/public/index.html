@@ -984,6 +984,35 @@ async function switchCamera() {
 // takes longer than PHOTO_TIMEOUT_MS, it uses the current video frame as before.
 const PHOTO_TIMEOUT_MS = 3000;   // ← the longest a child waits for the photo
 const JPEG_QUALITY = 0.85;
+// A full-size photo (4096x3072) took 1.5 to 3.2 s on the 28 Dec phone test, and is
+// resized to 896 anyway. So ask for the smallest size the camera offers whose
+// long edge is at least this; the 896 resize below still has detail to spare.
+const PHOTO_MIN_LONG_EDGE = 1280;
+
+// takePhoto() settings for that size, from getPhotoCapabilities(). Its imageWidth
+// and imageHeight are ranges { min, max, step }; max is the full sensor and gives
+// the shape (4:3, or 3:4 on a portrait front camera). {} = camera's own size.
+function photoSize(caps) {
+  const w = caps && caps.imageWidth, h = caps && caps.imageHeight;
+  if (!w || !h || !(w.max > 0) || !(h.max > 0)) return {};
+  const wide = w.max >= h.max, [long, short] = wide ? [w, h] : [h, w];
+  // the smallest allowed value at or above v (the largest, if none is)
+  const fit = (r, v) => {
+    const min = r.min > 0 ? Math.min(r.min, r.max) : 0, step = r.step > 0 ? r.step : 1;
+    return Math.min(r.max, Math.max(min, min + Math.ceil((v - min) / step) * step));
+  };
+  const longEdge = fit(long, PHOTO_MIN_LONG_EDGE);
+  const shortEdge = fit(short, Math.round(longEdge * short.max / long.max));
+  return wide ? { imageWidth: longEdge, imageHeight: shortEdge } : { imageWidth: shortEdge, imageHeight: longEdge };
+}
+
+// Asked on every photo: each scan stops the camera, so there is nothing to keep.
+async function photoSettingsFor(imageCapture) {
+  try {
+    if (typeof imageCapture.getPhotoCapabilities === 'function') return photoSize(await imageCapture.getPhotoCapabilities());
+  } catch (e) { console.warn('[CurioX] No photo sizes, using the camera\'s own:', e.message); }
+  return {};
+}
 
 // The photo as an upright bitmap, or an error.
 function takePhoto(track) {
@@ -991,11 +1020,17 @@ function takePhoto(track) {
     let late = false;
     const timer = setTimeout(() => { late = true; reject(new Error('photo took too long')); }, PHOTO_TIMEOUT_MS);
     (async () => {
-      const blob = await new ImageCapture(track).takePhoto();
+      const imageCapture = new ImageCapture(track);
+      const settings = await photoSettingsFor(imageCapture);
+      if (late) return;
+      const blob = await imageCapture.takePhoto(settings);
       if (late) return;
       const bitmap = await createImageBitmap(blob);
       if (late) { bitmap.close(); return; }
       if (!bitmap.width || !bitmap.height) throw new Error('empty photo');
+      // The camera may round to a size it has; the size logged is the one it gave.
+      console.log('[CurioX] Photo asked', settings.imageWidth ? settings.imageWidth + 'x' + settings.imageHeight : 'camera size',
+        'got', bitmap.width + 'x' + bitmap.height);
       resolve(bitmap);
     })().catch(reject).finally(() => clearTimeout(timer));
   });

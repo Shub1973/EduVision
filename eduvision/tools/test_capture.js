@@ -25,8 +25,12 @@ const html = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"),
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
 // photo: [w, h], an Error, "never", or undefined = browser has no ImageCapture
-async function openApp({ photo, video = [1280, 720], facing = "environment", analyzeOk = true } = {}) {
-  const els = {}, ready = [], timers = [], app = { draws: [], posts: [], photos: 0, closed: 0, flips: 0, photo, analyzeOk };
+// caps: what getPhotoCapabilities() gives, an Error, or "missing" = no such method
+// Sizes allowed are min + k * step, up to max (max = full sensor, as on the 28 Dec test phone).
+const REAR = { imageWidth: { min: 176, max: 4096, step: 16 }, imageHeight: { min: 144, max: 3072, step: 16 } };
+const FRONT = { imageWidth: { min: 144, max: 2448, step: 16 }, imageHeight: { min: 176, max: 3264, step: 16 } };
+async function openApp({ photo, caps = REAR, video = [1280, 720], facing = "environment", analyzeOk = true } = {}) {
+  const els = {}, ready = [], timers = [], app = { draws: [], posts: [], photos: 0, closed: 0, flips: 0, photo, analyzeOk, asked: [], capsCalls: 0, logs: [] };
   const ctx2d = { translate() {}, scale: (x) => { if (x === -1) app.flips++; }, drawImage: (img, ...n) => app.draws.push({ img, size: n.slice(2, 4), out: n.slice(6), smoothing: ctx2d.imageSmoothingQuality }) };
   const element = () => ({ style: {}, value: "", textContent: "", innerHTML: "", src: "",
     classList: { add() {}, remove() {}, contains: () => false, toggle() {} },
@@ -34,18 +38,19 @@ async function openApp({ photo, video = [1280, 720], facing = "environment", ana
     getContext: () => ctx2d, toDataURL: (type, q) => { app.jpeg = [type, q]; return "data:image/jpeg;base64,AAAA"; } });
   const document = { getElementById: (id) => (els[id] = els[id] || element()), querySelector: element, querySelectorAll: () => [], createElement: element, addEventListener() {}, hidden: false, documentElement: element() };
   const bitmap = (w, h) => ({ width: w, height: h, close: () => { app.closed++; } });
-  class ImageCapture { takePhoto() {
-    app.photos++;
+  class ImageCapture {
+  getPhotoCapabilities() { app.capsCalls++; return caps instanceof Error ? Promise.reject(caps) : Promise.resolve(caps); }
+  takePhoto(settings) {
+    app.photos++; app.asked.push(settings);
     if (app.photo === "never") return new Promise((r) => { app.finishPhoto = () => r([4000, 3000]); });
     return app.photo instanceof Error ? Promise.reject(app.photo) : Promise.resolve(app.photo);
   } }
-  const track = { stop() {} };
   const sandbox = {
     window: { addEventListener: (ev, fn) => { if (ev === "DOMContentLoaded") ready.push(fn); } }, document, URLSearchParams, AbortController,
     console: { log() {}, warn() {}, error() {} },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     location: { search: "", pathname: "/", hash: "", origin: "http://x" }, history: { replaceState() {} },
-    navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track], getVideoTracks: () => [track] }) } },
+    navigator: { mediaDevices: { getUserMedia: async () => { const track = { stop() {} }; return { getTracks: () => [track], getVideoTracks: () => [track] }; } } },
     setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].fn = () => {}; }, setInterval() {}, clearInterval() {},
     createImageBitmap: async ([w, h]) => bitmap(w, h),
     fetch: async (url, o) => {
@@ -54,6 +59,8 @@ async function openApp({ photo, video = [1280, 720], facing = "environment", ana
       return { ok: url !== "/api/analyze" || app.analyzeOk, status: app.analyzeOk ? 200 : 500, json: async () => ({ has_educational_content: false, confidence: 0 }) };
     },
   };
+  if (caps === "missing") ImageCapture.prototype.getPhotoCapabilities = undefined;
+  sandbox.console.log = (...a) => app.logs.push(a.join(" "));
   if (photo !== undefined) sandbox.ImageCapture = ImageCapture;
   const ctx = vm.createContext(sandbox);
   vm.runInContext(script, ctx);
@@ -86,6 +93,32 @@ const tests = {
     const a = await openApp({ photo: [4000, 3000] }); await a.tap();
     assert.deepEqual(a.draws[0].size, [4000, 3000]); assert.deepEqual(a.draws[0].out, [896, 672]); assert.equal(a.draws[0].smoothing, "high");
     assert.deepEqual(a.jpeg, ["image/jpeg", 0.85]); assert.equal(a.closed, 1);
+  },
+  "asks for the smallest size with a long edge of at least 1280": async () => {
+    let a = await openApp({ photo: [1280, 960] }); await a.tap(); assert.deepEqual(a.asked, [{ imageWidth: 1280, imageHeight: 960 }]);
+    a = await openApp({ photo: [960, 1280], caps: FRONT, facing: "user" }); await a.tap(); assert.deepEqual(a.asked, [{ imageWidth: 960, imageHeight: 1280 }]);
+    a = await openApp({ photo: [1340, 1000], caps: { imageWidth: { min: 640, max: 4000, step: 100 }, imageHeight: { min: 480, max: 3000, step: 100 } } });
+    await a.tap(); assert.deepEqual(a.asked, [{ imageWidth: 1340, imageHeight: 1080 }]);   // 1280 is not offered: next one up
+    a = await openApp({ photo: [1920, 1080], caps: { imageWidth: { min: 0, max: 1920, step: 0 }, imageHeight: { min: 0, max: 1080, step: 0 } } });
+    await a.tap(); assert.deepEqual(a.asked, [{ imageWidth: 1280, imageHeight: 720 }]);    // no step given: any size
+    a = await openApp({ photo: [1024, 768], caps: { imageWidth: { min: 160, max: 1024, step: 16 }, imageHeight: { min: 120, max: 768, step: 16 } } });
+    await a.tap(); assert.deepEqual(a.asked, [{ imageWidth: 1024, imageHeight: 768 }]);    // small camera: its largest
+  },
+  "camera gives another size: that size is resized and logged": async () => {
+    const a = await openApp({ photo: [1920, 1440] }); await a.tap();
+    assert.deepEqual(a.draws[0].size, [1920, 1440]); assert.deepEqual(a.draws[0].out, [896, 672]);
+    const [log] = a.sent("/api/capture"); assert.deepEqual([log.method, log.width, log.height], ["photo", 1920, 1440]);
+    assert.ok(a.logs.some((l) => /asked 1280x960 got 1920x1440/.test(l)), a.logs.join("\n"));
+  },
+  "sizes unknown: photo at the camera's own size, still used": async () => {
+    for (const caps of [new Error("not supported"), "missing", {}, { imageWidth: { max: 0 }, imageHeight: { max: 0 } }]) {
+      const a = await openApp({ photo: [4000, 3000], caps }); await a.tap();
+      assert.deepEqual(a.asked, [{}]); assert.equal(a.sent("/api/capture")[0].method, "photo"); assert.deepEqual(a.draws[0].out, [896, 672]);
+    }
+  },
+  "sizes asked again for each new scan": async () => {
+    const a = await openApp({ photo: [1280, 960] }); await a.tap();
+    a.run("resumeCamera()"); await settle(); await a.tap(); assert.equal(a.photos, 2); assert.equal(a.capsCalls, 2);
   },
   "16:9 and portrait keep their shape": async () => {
     let a = await openApp({ photo: [4000, 2250] }); await a.tap(); assert.deepEqual(a.draws[0].out, [896, 504]);
