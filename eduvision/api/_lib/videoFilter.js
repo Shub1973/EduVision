@@ -9,7 +9,9 @@
 //   2. neither title nor description may contain a news, accident, war or history
 //      word, and the title may not name a past year, unless the scan is about
 //      history (28 Dec phone test: a naval battle and a "tragic boat incident");
-//   3. the title, or failing that the description, must name the concept.
+//   3. the title must not be a dream-meaning, AI-made, how-to-make-a-video,
+//      Shorts or clickbait video (OMG, prank);
+//   4. the title, or failing that the description, must name the concept.
 // Title matches are listed first. No result left = no video for this scan.
 //
 // Words are compared whole, allowing common endings (boat/boats, নৌকা/নৌকার,
@@ -38,6 +40,16 @@ const NEWS_HISTORY_TERMS = [
   "समाचार", "खबर", "न्यूज़", "ब्रेकिंग", "लाइव", "दुर्घटना", "हादसा",
   "युद्ध", "नौयुद्ध", "विश्वयुद्ध", "महायुद्ध", "लड़ाई", "इतिहास", "ऐतिहासिक",
 ];
+// Not a lesson: dream meanings, AI-made clips and how-to-make-a-video guides,
+// Shorts and clickbait (28 Dec phone test: a Bengali dream-meaning video and an
+// "AI tiger video" tutorial). Checked in the title only.
+const NOT_A_LESSON_TERMS = [
+  "dream", "স্বপ্ন", "सपना",
+  "ai", "এআই", "एआई", "ভিডিও বানাবেন", "वीडियो कैसे बनाएं", "वीडियो कैसे बनाएँ",
+  "omg", "prank",
+];
+// Exact word only: "short" (Short Tricks, short circuit) stays allowed. "#shorts" counts.
+const SHORTS = "shorts";
 // Physics, not news: "incident ray" and the like.
 const INCIDENT_PHYSICS = /\bincident\s+(?=(?:rays?|light|angles?|waves?|beams?)\b)/g;
 // "live" and "breaking" are everyday words ("where fish live", "breaking down food"),
@@ -104,7 +116,9 @@ function hasPhrase(textWords, phraseWords) {
 const compile = (terms) => terms.map(words);
 const examTerms = compile(EXAM_TERMS), mathsTerms = compile(MATHS_TERMS), mathsSubjects = compile(MATHS_SUBJECTS);
 const newsHistoryTerms = compile(NEWS_HISTORY_TERMS), historySubjects = compile(HISTORY_SUBJECTS);
+const notALessonTerms = compile(NOT_A_LESSON_TERMS);
 const hasAny = (textWords, phrases) => phrases.some((p) => hasPhrase(textWords, p));
+const notALesson = (textWords) => textWords.includes(SHORTS) || hasAny(textWords, notALessonTerms);
 
 // The names a video may use for the concept: the one the child sees (Bengali or
 // Hindi) and the English one. "a / b" counts as two names; "(...)" is ignored.
@@ -139,12 +153,14 @@ function filterVideos(items, { topic, concept, subject }) {
 
   // Also allowed when the scanned thing itself has such a name (a war memorial).
   const aboutHistory = hasAny(words(subject), historySubjects) || isNewsOrHistory(topic) || isNewsOrHistory(concept);
+  // Likewise a scan of something with such a name (a dream catcher).
+  const aboutNotALesson = notALesson(words(topic)) || notALesson(words(concept));
 
   const inTitle = [], inDescription = [];
   for (const item of items) {
     if (!item || !item.id || !item.id.videoId || !item.snippet) continue;
     const title = words(item.snippet.title);
-    if (blocked(title)) continue;
+    if (blocked(title) || (!aboutNotALesson && notALesson(title))) continue;
     if (!aboutHistory && (isNewsOrHistory(item.snippet.title) || isNewsOrHistory(item.snippet.description) ||
         YEAR_HEADLINE.test(plainDigits(normalise(item.snippet.title))))) continue;
     if (namesConcept(title, names)) { inTitle.push(item); continue; }
