@@ -4,8 +4,8 @@
 // On 24 Dec a Bengali boat scan played a maths coaching video ("boats and
 // streams"). YouTube ranks by its own idea of relevance, so every result is now
 // checked here before it is used:
-//   1. the title must not contain an exam-coaching word, or a maths word unless
-//      the scan itself is about maths;
+//   1. the title must not contain an exam-coaching word or be a river-boat physics
+//      problem, or contain a maths word unless the scan itself is about maths;
 //   2. neither title nor description may contain a news, accident, war or history
 //      word, and the title may not name a past year, unless the scan is about
 //      history (28 Dec phone test: a naval battle and a "tragic boat incident");
@@ -26,11 +26,26 @@ const EXAM_TERMS = [
   "boats and streams", "boatsandstreams", "boat and stream", "streams and boats",
   "নৌকা ও স্রোত", "স্রোত ও নৌকা", "नाव और धारा", "धारा और नाव", "नाव और स्रोत",
   "ssc", "cgl", "chsl", "wbcs", "wbpsc", "upsc", "psc", "ibps", "rrb", "ntpc", "ctet", "neet", "jee",
+  "hsc", "udvash", "এইচএসসি", "উদ্ভাস",   // 31 Dec: class 11-12 coaching from Bangladesh
   "competitive exam", "competitive examination", "bank exam", "railway exam", "govt job", "government job",
   "aptitude", "coaching", "time and work", "profit and loss",
   "gk", "gs", "general knowledge", "mcq", "mcqs", "pyq", "most asked", "सर्वाधिक पूछे", "সবচেয়ে বেশি আসা",
   "এসএসসি", "ডব্লিউবিসিএস", "ডাব্লিউবিসিএস", "প্রতিযোগিতামূলক", "চাকরির পরীক্ষা", "রেলের পরীক্ষা", "কোচিং",
   "एसएससी", "यूपीएससी", "प्रतियोगी परीक्षा", "प्रतियोगिता परीक्षा", "रेलवे परीक्षा", "सरकारी नौकरी", "कोचिंग",
+];
+// The river-boat problem of class 11-12 physics (31 Dec phone test: a Bengali boat
+// scan played "৬ মিনিটেই নদী নৌকার A to Z | HSC Physics"). Patterns, not words in the
+// list above, because that list ignores endings and small words and would also
+// refuse a good lesson: "নদীতে নৌকা কীভাবে চলে", "नदी में नाव कैसे चलती है".
+const RIVER_BOAT_PROBLEM = [
+  // নদী নৌকা, নদী-নৌকার, নদী ও নৌকা, নৌকা-নদী
+  /(?<![\p{L}\p{M}])(?:নদী[^\p{L}\p{M}\p{N}]+(?:(?:ও|এবং|আর)\s+)?নৌকা|নৌকা[^\p{L}\p{M}\p{N}]+(?:(?:ও|এবং|আর)\s+)?নদী(?![\p{L}\p{M}]))/u,
+  // नदी नाव, नाव-नदी, नाव और नदी; but not "नाव नदी में / पर / के ..."
+  /(?<![\p{L}\p{M}])(?:नदी[^\p{L}\p{M}\p{N}]+(?:(?:और|एवं|व)\s+)?नाव(?![\p{L}\p{M}])|नाव[^\p{L}\p{M}\p{N}]+(?:(?:और|एवं|व)\s+)?नदी(?![\p{L}\p{M}])(?!\s+(?:में|पर|के|से|को)(?![\p{L}\p{M}])))/u,
+  // river boat problem, boat-river numericals, boat in a river question
+  /\b(?:rivers?\W+(?:and\W+)?boats?|boats?\W+(?:(?:and|in|on)\W+)?(?:(?:a|the)\W+)?rivers?)\W+(?:problems?|numericals?|questions?|sums?|physics)\b/,
+  // "Relative velocity | Boat in a river", in either order
+  /^(?=[^]*(?:\brelative\s+(?:velocity|motion)\b|আপেক্ষিক\s+(?:বেগ|গতি)|सापेक्ष\s+(?:वेग|गति)))(?=[^]*(?:\bboats?\b|নৌকা|नाव))/,
 ];
 const MATHS_TERMS = [
   "math", "maths", "mathematics", "mathematical", "arithmetic", "algebra",
@@ -56,6 +71,7 @@ const NOT_A_LESSON_TERMS = [
   "dream", "স্বপ্ন", "सपना",
   "ai", "এআই", "एआई", "ভিডিও বানাবেন", "वीडियो कैसे बनाएं", "वीडियो कैसे बनाएँ",
   "omg", "prank",
+  "narrowboat terms", "narrow boat terms", "jargon",   // 31 Dec: hobby jargon, "Narrowboat Terms Explained"
   // 29 Dec: kids' vlogs and play videos ("FIRST TIME FISHING for kids", "pretend to be a fisherman")
   "vlog", "first time", "challenge", "adventure", "pretend", "toy", "toys", "unboxing", "gameplay", "reaction",
   "nursery rhyme", "song", "cartoon", "episode", "episodes", "movie", "film", "trailer",
@@ -193,7 +209,10 @@ function otherScriptOnly(title, lang) {
 function filterVideos(items, { topic, concept, subject, lang }) {
   const names = conceptNames([topic, concept]);
   const aboutMaths = [subject, topic, concept].some((t) => hasAny(words(t), mathsSubjects));
-  const blocked = (w) => hasAny(w, examTerms) || (!aboutMaths && hasAny(w, mathsTerms));
+  const blocked = (text) => {
+    const w = words(text), plain = normalise(text);
+    return hasAny(w, examTerms) || RIVER_BOAT_PROBLEM.some((p) => p.test(plain)) || (!aboutMaths && hasAny(w, mathsTerms));
+  };
 
   // Also allowed when the scanned thing itself has such a name (a war memorial).
   const aboutHistory = hasAny(words(subject), historySubjects) || isNewsOrHistory(topic) || isNewsOrHistory(concept);
@@ -204,14 +223,14 @@ function filterVideos(items, { topic, concept, subject, lang }) {
   for (const item of items) {
     if (!item || !item.id || !item.id.videoId || !item.snippet) continue;
     const title = words(item.snippet.title);
-    if (blocked(title) || (!aboutNotALesson && notALesson(title))) continue;
+    if (blocked(item.snippet.title) || (!aboutNotALesson && notALesson(title))) continue;
     if (!looksLikeLesson(item.snippet.title) || otherScriptOnly(item.snippet.title, lang)) continue;
     if (!aboutHistory && (isNewsOrHistory(item.snippet.title) || isNewsOrHistory(item.snippet.description) ||
         YEAR_HEADLINE.test(plainDigits(normalise(item.snippet.title))))) continue;
     if (namesConcept(title, names)) { inTitle.push(item); continue; }
     // The description is weaker evidence, so it must be free of those words too.
     const description = words(item.snippet.description);
-    if (!blocked(description) && namesConcept(description, names)) inDescription.push(item);
+    if (!blocked(item.snippet.description) && namesConcept(description, names)) inDescription.push(item);
   }
   return [...inTitle, ...inDescription];
 }

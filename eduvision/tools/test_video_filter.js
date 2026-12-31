@@ -136,6 +136,30 @@ const tests = {
     drops("উত্তোলক কী? Lever explained", { ...lever, topic: "उत्तोलक", lang: "hi" });
     keeps("उत्तोलक क्या है? Lever", { ...lever, topic: "उत्तोलक", lang: "hi" });
   },
+  "31 Dec preview test: the river-boat physics problem is rejected": () => {
+    const boat = { ...BOAT, lang: "bn" }, boatHi = { ...BOAT_HI, lang: "hi" };
+    drops("৬ মিনিটেই নদী নৌকার A to Z | HSC Physics | Udvash-Unmesh", boat);
+    // "কী" / "क्या" / "explained" make these look like lessons, so only the new rule stops them
+    for (const t of ["নদী নৌকা কী", "নদী-নৌকা কী", "নদী – নৌকার ব্যাখ্যা", "নদী ও নৌকা কী", "নদী এবং নৌকার ব্যাখ্যা", "নৌকা-নদী কী", "নৌকা ও নদী: ব্যাখ্যা",
+      "আপেক্ষিক বেগ কী | নৌকা"]) drops(t, boat);
+    for (const t of ["नाव नदी क्या है", "नदी-नाव क्या है", "नाव और नदी की व्याख्या", "नदी और नाव क्या है", "सापेक्ष वेग क्या है | नाव"]) drops(t, boatHi);
+    for (const t of ["Boat river problem explained", "River boat problems explained", "River-Boat Problem | Class 11 Physics", "Boat and river numericals explained",
+      "Boat in a river question explained", "Relative velocity explained: boat in a river", "How a boat crosses a river | Relative Motion"]) for (const about of [boat, boatHi]) drops(t, about);
+    drops(v("৬ মিনিটে ব্যাখ্যা", "নদী নৌকার A to Z"), boat);   // found by its description
+  },
+  "31 Dec preview test: HSC and Udvash coaching is rejected": () => {
+    for (const t of ["Boat explained | HSC", "Boat explained | Udvash", "নৌকা কী | এইচএসসি", "নৌকা কী | উদ্ভাস"]) drops(t, BOAT);
+  },
+  "lessons about boats on rivers are kept": () => {
+    for (const t of ["নদীতে নৌকা কীভাবে চলে", "নৌকা নদীতে কীভাবে ভাসে", "নদীর নৌকার গঠন", "How river boats work", "How boats cross a river", "Why do boats float on a river?"]) keeps(t, { ...BOAT, lang: "bn" });
+    for (const t of ["नदी में नाव कैसे चलती है", "नाव नदी में कैसे तैरती है"]) keeps(t, { ...BOAT_HI, lang: "hi" });
+  },
+  "31 Dec preview test: narrowboat jargon is rejected, narrowboat lessons are kept": () => {
+    const narrowboat = { topic: "Narrowboat", concept: "narrowboat", subject: "Geography", lang: "en" };
+    drops("Narrowboat Terms Explained", narrowboat); drops("Narrowboat jargon explained", narrowboat);
+    keeps("What is a narrowboat?", narrowboat); keeps("How a narrowboat goes through a canal lock", narrowboat);
+    keeps("Photosynthesis: key terms explained", { topic: "Photosynthesis", concept: "photosynthesis" });
+  },
   "a history scan may show history videos": () => {
     for (const subject of ["History", "ইতিহাস", "इतिहास"]) keeps("১৫৭৫ সাল: নৌকা ও নৌযুদ্ধের ইতিহাস", { ...BOAT, subject });
     keeps("Why we have a war memorial", { topic: "War memorial", concept: "war memorial", subject: "Civics" });

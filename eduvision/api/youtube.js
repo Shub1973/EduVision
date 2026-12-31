@@ -6,7 +6,7 @@
 // Caches the filtered results for 6 hours per topic+concept+subject+lang.
 // FILTER_VERSION is part of the key: raise it whenever buildQuery() or
 // _lib/videoFilter.js changes, so results chosen by older rules are never served.
-const FILTER_VERSION = "f30c";
+const FILTER_VERSION = "f30d";
 const cache = new Map(); // key → { videos, cachedAt }
 const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 hours
 
