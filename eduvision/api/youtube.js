@@ -6,7 +6,7 @@
 // Caches the filtered results for 6 hours per topic+concept+subject+lang.
 // FILTER_VERSION is part of the key: raise it whenever buildQuery() or
 // _lib/videoFilter.js changes, so results chosen by older rules are never served.
-const FILTER_VERSION = "f30b";
+const FILTER_VERSION = "f30c";
 const cache = new Map(); // key → { videos, cachedAt }
 const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 hours
 
@@ -35,15 +35,27 @@ async function safeLogYoutube(scanId, video, lang, topic) {
 }
 
 // ─── Search query builder ─────────────────────────────────────────────────────
-// Asks for a lesson about the thing itself: what it is and how it works. topic is
-// already in the child's language. The subject is left out because "boat Geography"
-// found river news and naval history, and words like "explanation class" are left
-// out because they pull in exam-coaching channels (Tracker #30).
+// Asks for a lesson about the thing itself, in a few words so that the name of
+// the thing decides what YouTube finds. topic is already in the child's language.
+// The subject is left out because "boat Geography" found river news and naval
+// history, and "explanation class" pulls in exam-coaching channels (Tracker #30).
+// 31 Dec: the longer "ট্রলার কী এবং কীভাবে কাজ করে সহজ ভাষায়" found videos about
+// Python and share trading (the padding outweighed "ট্রলার"), so the trawler and
+// tiger scans of 29 Dec had no video; and "... for kids" found kids' vlogs.
+const plainName = (topic) => topic.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim() || topic;
 function buildQuery(topic, lang) {
-  const name = topic.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim() || topic;
-  if (lang === "hi") return `${name} क्या है और कैसे काम करता है आसान भाषा में`;
-  if (lang === "bn") return `${name} কী এবং কীভাবে কাজ করে সহজ ভাষায়`;
-  return `what is ${name} and how does it work for kids`;
+  const name = plainName(topic);
+  if (lang === "hi") return `${name} के बारे में जानकारी`;
+  if (lang === "bn") return `${name} সম্পর্কে জানুন`;
+  return `${name} explained for students`;
+}
+// Second search, only when nothing from the first one fits: the name with its
+// English concept beside it ("ট্রলার trawler"), which finds more for rare words.
+function buildFallbackQuery(topic, concept, lang) {
+  const name = plainName(topic);
+  const english = plainName(String(concept || ""));
+  if (lang === "en" || !english || english.toLowerCase() === name.toLowerCase()) return `what is ${name}`;
+  return `${name} ${english}`;
 }
 
 // ─── Main handler ─────────────────────────────────────────────────────────────
@@ -86,9 +98,8 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({ error: "YouTube API key not configured on server." });
   }
 
-  const query = buildQuery(topic, lang);
-
-  try {
+  // One YouTube search (100 units of API quota). Returns the raw results.
+  async function search(query) {
     const params = new URLSearchParams({
       part:       "snippet",
       q:          query,
@@ -115,9 +126,19 @@ module.exports = async function handler(req, res) {
     }
 
     const data = await ytRes.json();
+    return data.items || [];
+  }
 
-    const found = data.items || [];
-    const suitable = filterVideos(found, { topic, concept, subject }).slice(0, 5);
+  try {
+    const about = { topic, concept, subject, lang };
+    let found = await search(buildQuery(topic, lang));
+    let suitable = filterVideos(found, about);
+    if (!suitable.length) {
+      const more = await search(buildFallbackQuery(topic, concept, lang));
+      found = found.concat(more);
+      suitable = filterVideos(more, about);
+    }
+    suitable = suitable.slice(0, 5);
 
     // No suitable video is a normal answer, not an error: the app then shows the
     // description and quiz without a video. Not cached, so the next scan looks again.

@@ -11,7 +11,11 @@
 //      history (28 Dec phone test: a naval battle and a "tragic boat incident");
 //   3. the title must not be a dream-meaning, AI-made, how-to-make-a-video,
 //      Shorts or clickbait video (OMG, prank);
-//   4. the title, or failing that the description, must name the concept.
+//   4. the title must look like a lesson: a question (what / why / how it works),
+//      or a word such as explained, facts, types, parts, class, chapter, and no
+//      vlog, pretend-play, toy, song, cartoon or film word (29 Dec phone test: a
+//      boat scan played "FIRST TIME FISHING for kids ... Super Krew");
+//   5. the title, or failing that the description, must name the concept.
 // Title matches are listed first. No result left = no video for this scan.
 //
 // Words are compared whole, allowing common endings (boat/boats, নৌকা/নৌকার,
@@ -24,6 +28,7 @@ const EXAM_TERMS = [
   "ssc", "cgl", "chsl", "wbcs", "wbpsc", "upsc", "psc", "ibps", "rrb", "ntpc", "ctet", "neet", "jee",
   "competitive exam", "competitive examination", "bank exam", "railway exam", "govt job", "government job",
   "aptitude", "coaching", "time and work", "profit and loss",
+  "gk", "gs", "general knowledge", "mcq", "mcqs", "pyq", "most asked", "सर्वाधिक पूछे", "সবচেয়ে বেশি আসা",
   "এসএসসি", "ডব্লিউবিসিএস", "ডাব্লিউবিসিএস", "প্রতিযোগিতামূলক", "চাকরির পরীক্ষা", "রেলের পরীক্ষা", "কোচিং",
   "एसएससी", "यूपीएससी", "प्रतियोगी परीक्षा", "प्रतियोगिता परीक्षा", "रेलवे परीक्षा", "सरकारी नौकरी", "कोचिंग",
 ];
@@ -39,6 +44,10 @@ const NEWS_HISTORY_TERMS = [
   "যুদ্ধ", "নৌযুদ্ধ", "মুক্তিযুদ্ধ", "বিশ্বযুদ্ধ", "মহাযুদ্ধ", "লড়াই", "ইতিহাস", "ঐতিহাসিক",
   "समाचार", "खबर", "न्यूज़", "ब्रेकिंग", "लाइव", "दुर्घटना", "हादसा",
   "युद्ध", "नौयुद्ध", "विश्वयुद्ध", "महायुद्ध", "लड़ाई", "इतिहास", "ऐतिहासिक",
+  // 31 Dec: trawler news that named no word above ("ট্রলার ডুবি, নিখোঁজ পাঁচ জেলে")
+  "attack", "attacks", "missing", "arrested",
+  "ডুবি", "ট্রলারডুবি", "লঞ্চডুবি", "নিখোঁজ", "আটক", "হামলা", "বিক্ষোভ",
+  "लापता", "हमला", "गिरफ्तार",
 ];
 // Not a lesson: dream meanings, AI-made clips and how-to-make-a-video guides,
 // Shorts and clickbait (28 Dec phone test: a Bengali dream-meaning video and an
@@ -47,7 +56,31 @@ const NOT_A_LESSON_TERMS = [
   "dream", "স্বপ্ন", "सपना",
   "ai", "এআই", "एआई", "ভিডিও বানাবেন", "वीडियो कैसे बनाएं", "वीडियो कैसे बनाएँ",
   "omg", "prank",
+  // 29 Dec: kids' vlogs and play videos ("FIRST TIME FISHING for kids", "pretend to be a fisherman")
+  "vlog", "first time", "challenge", "adventure", "pretend", "toy", "toys", "unboxing", "gameplay", "reaction",
+  "nursery rhyme", "song", "cartoon", "episode", "episodes", "movie", "film", "trailer",
+  "ভ্লগ", "কার্টুন", "সিনেমা", "গান",
+  "व्लॉग", "कार्टून", "फिल्म", "फ़िल्म", "गाना", "गीत",
 ];
+// A lesson says so in its title: it asks what / why / how, or names a kind of
+// lesson. "how to" alone is a craft or hobby video, so it does not count.
+// ← add words here if good lessons are being refused
+const LESSON_TERMS = [
+  "what is", "what are", "what's", "why", "where", "when", "which", "difference", "understanding", "understand",
+  "quiz", "explained", "explain", "explains", "explanation", "facts", "fact",
+  "learn", "lesson", "science", "physics", "biology", "chemistry", "geography", "types", "kinds", "parts",
+  "structure", "anatomy", "introduction", "basics", "class", "chapter", "grade", "documentary",
+  "process", "invention", "life cycle",
+  // Reach a child only when the scan is about that subject (rules 1 and 2).
+  "history", "math", "maths", "mathematics", "ইতিহাস", "গণিত", "অঙ্ক", "অংক", "इतिहास", "गणित",
+  "কী", "কি", "কেন", "কীভাবে", "কিভাবে", "কেমন", "তথ্য", "বিজ্ঞান", "জানুন", "জানি", "জানবো", "শিখি", "শিখুন",
+  "পাঠ", "অধ্যায়", "শ্রেণি", "শ্রেণী", "ক্লাস", "ব্যাখ্যা", "গঠন", "প্রকার", "পরিচিতি", "পরিচয়", "রচনা",
+  "প্রক্রিয়া", "আবিষ্কার", "ডকুমেন্টারি", "প্রামাণ্যচিত্র",
+  "क्या", "क्यों", "कैसे", "जानकारी", "तथ्य", "विज्ञान", "सीखें", "सीखिए", "पाठ", "अध्याय", "कक्षा", "क्लास",
+  "व्याख्या", "संरचना", "प्रकार", "परिचय", "निबंध", "समझें", "प्रक्रिया", "आविष्कार", "डॉक्यूमेंट्री",
+];
+// "How boats float" and "how does a boat work" count; "how to fold a boat" does not.
+const HOW_NOT_HOW_TO = /\bhow\b(?!\s+to\b)/;
 // Exact word only: "short" (Short Tricks, short circuit) stays allowed. "#shorts" counts.
 const SHORTS = "shorts";
 // Physics, not news: "incident ray" and the like.
@@ -116,9 +149,10 @@ function hasPhrase(textWords, phraseWords) {
 const compile = (terms) => terms.map(words);
 const examTerms = compile(EXAM_TERMS), mathsTerms = compile(MATHS_TERMS), mathsSubjects = compile(MATHS_SUBJECTS);
 const newsHistoryTerms = compile(NEWS_HISTORY_TERMS), historySubjects = compile(HISTORY_SUBJECTS);
-const notALessonTerms = compile(NOT_A_LESSON_TERMS);
+const notALessonTerms = compile(NOT_A_LESSON_TERMS), lessonTerms = compile(LESSON_TERMS);
 const hasAny = (textWords, phrases) => phrases.some((p) => hasPhrase(textWords, p));
 const notALesson = (textWords) => textWords.includes(SHORTS) || hasAny(textWords, notALessonTerms);
+const looksLikeLesson = (title) => hasAny(words(title), lessonTerms) || HOW_NOT_HOW_TO.test(normalise(title));
 
 // The names a video may use for the concept: the one the child sees (Bengali or
 // Hindi) and the English one. "a / b" counts as two names; "(...)" is ignored.
@@ -145,8 +179,18 @@ function isNewsOrHistory(text) {
   return NEWS_LABEL.test(decodeEntities(text)) || hasAny(words(normalise(text).replace(INCIDENT_PHYSICS, "")), newsHistoryTerms);
 }
 
+// A Bengali child is not given a title written only in Hindi script, nor a Hindi
+// child one only in Bengali (31 Dec: উত্তোলক found Hindi उत्तोलक exam videos).
+// English titles are fine for both.
+const BENGALI = /[ঀ-৿]/, DEVANAGARI = /[ऀ-ॿ]/;
+function otherScriptOnly(title, lang) {
+  if (lang === "bn") return DEVANAGARI.test(title) && !BENGALI.test(title);
+  if (lang === "hi") return BENGALI.test(title) && !DEVANAGARI.test(title);
+  return false;
+}
+
 // items: results of the YouTube search API. Returns the ones that may be shown.
-function filterVideos(items, { topic, concept, subject }) {
+function filterVideos(items, { topic, concept, subject, lang }) {
   const names = conceptNames([topic, concept]);
   const aboutMaths = [subject, topic, concept].some((t) => hasAny(words(t), mathsSubjects));
   const blocked = (w) => hasAny(w, examTerms) || (!aboutMaths && hasAny(w, mathsTerms));
@@ -161,6 +205,7 @@ function filterVideos(items, { topic, concept, subject }) {
     if (!item || !item.id || !item.id.videoId || !item.snippet) continue;
     const title = words(item.snippet.title);
     if (blocked(title) || (!aboutNotALesson && notALesson(title))) continue;
+    if (!looksLikeLesson(item.snippet.title) || otherScriptOnly(item.snippet.title, lang)) continue;
     if (!aboutHistory && (isNewsOrHistory(item.snippet.title) || isNewsOrHistory(item.snippet.description) ||
         YEAR_HEADLINE.test(plainDigits(normalise(item.snippet.title))))) continue;
     if (namesConcept(title, names)) { inTitle.push(item); continue; }
@@ -171,4 +216,9 @@ function filterVideos(items, { topic, concept, subject }) {
   return [...inTitle, ...inDescription];
 }
 
-module.exports = { filterVideos, decodeEntities };
+// Does this title name the concept? Used by diksha.js, whose items have no description.
+function titleNamesConcept(title, { topic, concept }) {
+  return namesConcept(words(title), conceptNames([topic, concept]));
+}
+
+module.exports = { filterVideos, decodeEntities, titleNamesConcept };

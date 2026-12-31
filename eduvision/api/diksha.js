@@ -145,52 +145,19 @@ function boardScore(item, hints) {
 // ─── Relevance filtering ───────────────────────────────────────────────────
 // DIKSHA's search endpoint does loose/fuzzy text matching rather than strict
 // topical relevance — a query like "lever" can return completely unrelated
-// content (nursery rhymes, listening-passage exercises) that merely shares
-// an incidental keyword or ranking signal. Before showing results, we
-// require each item to show some real connection to the requested
-// topic/subject: either its DIKSHA "subject" field matches the requested
-// subject, or its title actually contains one of the topic's words.
-const STOPWORDS = new Set([
-  "the", "and", "for", "with", "that", "this", "from", "class", "students",
-]);
+// content (nursery rhymes, listening-passage exercises). An item is shown only
+// if its title names the scanned thing: the name the child sees (Bengali) or
+// the English concept, matched the same way as YouTube titles (videoFilter.js).
+//
+// 31 Dec 2026 (Tracker #30): a matching DIKSHA subject used to be enough on its
+// own, and Bengali topic words were never compared (only a-z was), so a Bengali
+// boat scan (Geography) got "Somokalin Bharat- Sompoid o Unnoyon" and a fractions
+// scan got "Adding Integers". The subject is still used in the search query,
+// but a matching subject no longer lets an item through.
+const { titleNamesConcept } = require("./_lib/videoFilter");
 
-function tokenize(str) {
-  return String(str || "")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((t) => t.length > 2 && !STOPWORDS.has(t));
-}
-
-// Whole-word-prefix match between two tokens: catches simple plurals/suffixes
-// ("lever" ~ "levers", "magnet" ~ "magnetic") while still rejecting
-// substrings-of-a-different-word like "lever" inside "clever", because
-// "clever" does not *start with* "lever".
-function tokenMatches(a, b) {
-  return a === b || a.startsWith(b) || b.startsWith(a);
-}
-
-function isRelevant(item, topic, subject) {
-  const topicTokens = tokenize(topic);
-  const subjectTokens = tokenize(subject);
-  const itemSubjectTokens = tokenize(item.subject);
-  const itemTitleTokens = tokenize(item.title);
-
-  // Subject match: requested subject word appears as a whole word in the
-  // item's DIKSHA subject field.
-  if (subjectTokens.length && itemSubjectTokens.length) {
-    if (subjectTokens.some((t) => itemSubjectTokens.some((it) => tokenMatches(t, it)))) {
-      return true;
-    }
-  }
-
-  // Title match: at least one topic word appears as a whole word in the title.
-  if (topicTokens.length && itemTitleTokens.length) {
-    if (topicTokens.some((t) => itemTitleTokens.some((it) => tokenMatches(t, it)))) {
-      return true;
-    }
-  }
-
-  return false;
+function isRelevant(item, topic, concept) {
+  return titleNamesConcept(item.title, { topic, concept });
 }
 
 async function searchDiksha(query, medium, filtersVariant, timeoutMs) {
@@ -265,7 +232,7 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const { topic, subject = "", lang = "bn", scan_id } = req.query;
+  const { topic, concept = "", subject = "", lang = "bn", scan_id } = req.query;
   if (!topic) {
     return res.status(400).json({ error: "Missing topic parameter" });
   }
@@ -277,7 +244,7 @@ module.exports = async function handler(req, res) {
       .json({ error: `Unsupported language code for DIKSHA: ${lang}` });
   }
 
-  const cacheKey = `${topic.toLowerCase()}__${subject.toLowerCase()}__${lang}`;
+  const cacheKey = `${topic.toLowerCase()}__${concept.toLowerCase()}__${subject.toLowerCase()}__${lang}`;
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.cachedAt < CACHE_TTL) {
     await safeLogDiksha(scan_id, true);
@@ -313,7 +280,7 @@ module.exports = async function handler(req, res) {
 
     const hints = LANG_TO_BOARD_HINT[lang];
     let normalised = raw.map(normaliseItem).filter(Boolean);
-    let relevant = normalised.filter((v) => isRelevant(v, topic, subject));
+    let relevant = normalised.filter((v) => isRelevant(v, topic, concept));
 
     // DIKSHA's search can return hits that are technically non-empty but
     // all irrelevant (fuzzy text match on the combined "topic subject"
@@ -322,7 +289,7 @@ module.exports = async function handler(req, res) {
     if (!relevant.length && subject && query !== topic) {
       const retryRaw = await search(topic, "classic");
       const retryNormalised = retryRaw.map(normaliseItem).filter(Boolean);
-      const retryRelevant = retryNormalised.filter((v) => isRelevant(v, topic, subject));
+      const retryRelevant = retryNormalised.filter((v) => isRelevant(v, topic, concept));
       if (retryRelevant.length) {
         normalised = retryNormalised;
         relevant = retryRelevant;

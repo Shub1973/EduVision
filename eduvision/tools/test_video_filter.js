@@ -58,7 +58,7 @@ const tests = {
   },
   "videos about the concept are kept, with common word endings": () => {
     for (const t of ["নৌকা কীভাবে ভাসে", "নৌকার গঠন", "How boats float", "Types of Boat"]) keeps(t, BOAT);
-    for (const t of ["नाव कैसे तैरती है", "नावें और जहाज"]) keeps(t, BOAT_HI);
+    for (const t of ["नाव कैसे तैरती है", "नावें और जहाज के प्रकार"]) keeps(t, BOAT_HI);
     keeps("पहिये का आविष्कार", { topic: "पहिया", concept: "wheel" });
     keeps("সালোকসংশ্লেষণ প্রক্রিয়া", { topic: "সালোকসংশ্লেষ", concept: "photosynthesis" });
   },
@@ -66,11 +66,11 @@ const tests = {
   "look-alike words do not count": () => {
     drops("Carbon cycle", { topic: "car", concept: "car" });
     drops("Clever fox story", { topic: "Lever", concept: "lever" });
-    keeps("নৌকা অঙ্কন", BOAT);   // drawing, not অঙ্ক (sums)
+    keeps("নৌকা অঙ্কন শিখি", BOAT);   // drawing, not অঙ্ক (sums)
   },
   "two-word concepts need both words": () => {
     const about = { topic: "Water cycle", concept: "water cycle" };
-    keeps("The Water Cycle for kids", about); drops("How to save water", about); drops("Motor cycle repair", about);
+    keeps("The Water Cycle explained for kids", about); drops("How to save water", about); drops("Motor cycle repair", about);
     keeps("Earth worm anatomy", { topic: "Earthworm", concept: "earthworm" });
   },
   "28 Dec phone test: the two off-topic boat videos are rejected": () => {
@@ -86,9 +86,9 @@ const tests = {
   },
   "everyday and science uses of those words are kept": () => {
     keeps("Where do fish live", { topic: "Fish", concept: "fish" });
-    keeps("Breaking down photosynthesis", { topic: "Photosynthesis", concept: "photosynthesis" });
-    keeps("Incident ray and reflected ray in a mirror", { topic: "Mirror", concept: "mirror" });
-    keeps("Boat 2024 সালের সিলেবাস", BOAT); keeps("1500 kg boat", BOAT); keeps("Boat warning lights", BOAT);
+    keeps("Breaking down photosynthesis for class 7", { topic: "Photosynthesis", concept: "photosynthesis" });
+    keeps("Incident ray and reflected ray in a mirror | Class 8 Science", { topic: "Mirror", concept: "mirror" });
+    keeps("Boat 2024 সালের সিলেবাস: নৌকার গঠন", BOAT); keeps("Why a 1500 kg boat floats", BOAT); keeps("Boat warning lights explained", BOAT);
   },
   "28 Dec phone test: dream-meaning and AI-video titles are rejected": () => {
     drops("স্বপ্নে নৌকায় উঠতে, চড়তে ও নামতে দেখা এবং জাহাজ দেখা, ব্যাখ্যা কি জানুন || To dream a boa…", BOAT);
@@ -102,17 +102,49 @@ const tests = {
   "lessons that only look like those words are kept": () => {
     keeps("Understanding the Computer Keyboard + Fun Quiz for Kids", { topic: "Computer keyboard", concept: "keyboard", subject: "Computer" });
     keeps("Boats and ships: short lesson", BOAT); keeps("Short circuit explained", { topic: "Short circuit", concept: "short circuit" });
-    keeps("Dream catcher craft", { topic: "Dream catcher", concept: "dream catcher" });
+    keeps("How a dream catcher is made", { topic: "Dream catcher", concept: "dream catcher" });
+  },
+  "29 Dec phone test: the kids' fishing vlog is rejected": () => {
+    const boat = { topic: "Boat", concept: "boat", subject: "Geography" };
+    drops("FIRST TIME FISHING for kids on a boat!! Super Krew", boat);
+    drops("Boating and fishing adventure with kids ride on boat. Educational how to fish | Kid Crew", boat);
+    drops("Kid's speed boat adventure with ride on truck and Lego Titanic story", boat);
+    for (const t of ["Boats for Kids | Blippi Nursery Rhyme - The Boat Song", "George Builds A Boat Curious George Videos for Kids",
+      "How To Fold A Simple Origami Boat", "Boat vlog", "Boat cartoon", "নৌকার কার্টুন", "नाव कार्टून", "Toy boat unboxing"]) drops(t, boat);
+  },
+  "only lesson-style titles are kept": () => {
+    const boat = { topic: "Boat", concept: "boat", subject: "Geography" };
+    for (const t of ["Parts of a Boat: Understanding the Anatomy of a Boat", "Types of Boats for Kids | Learn Boat Names", "How boats float",
+      "Every Boat Type Explained", "What's the Difference Between a Ship and a Boat?", "Why do boats float?"]) keeps(t, boat);
+    for (const t of ["Boat", "Big boat at the river", "My new boat", "Boat 4K"]) drops(t, boat);
+    for (const t of ["বাঘ সম্পর্কে অজানা ২০টি তথ্য", "বাঘ কেন একা থাকে?", "রচনা- রয়েল বেঙ্গল টাইগার (বাঘ)"]) keeps(t, { topic: "বাঘ", concept: "tiger", subject: "Biology" });
+    drops("বাঘ ১০১ | ন্যাশনাল জিওগ্রাফিক", { topic: "বাঘ", concept: "tiger", subject: "Biology" });
+    for (const t of ["बाघ के बारे में 10 रोचक जानकारी", "बाघ इतने शक्तिशाली क्यों होते हैं?"]) keeps(t, { topic: "बाघ", concept: "tiger", subject: "Biology" });
+    keeps("Toy car: how does it work?", { topic: "Toy car", concept: "toy car" });   // a scan of a toy may show toys
+  },
+  "31 Dec: trawler news that named no news word before is rejected": () => {
+    const trawler = { topic: "ট্রলার", concept: "trawler", subject: "Geography" };
+    for (const t of ["সমুদ্রে ট্রলার ডুবি, নিখোঁজ পাঁচ জেলেকে ফিরে পেতে কী করছে", "ভারতের ট্রলার আটক কেন", "Tiger attack: why it happened"]) drops(t, t.startsWith("Tiger") ? { topic: "Tiger", concept: "tiger" } : trawler);
+    keeps("একটি ট্রলার কীভাবে কাজ করে", trawler); keeps("What is a Trawler!? Allow me to explain", trawler);
+  },
+  "31 Dec: quiz-exam videos and titles only in the other script are rejected": () => {
+    const lever = { topic: "উত্তোলক", concept: "lever", subject: "Physics", lang: "bn" };
+    drops("General Science से सर्वाधिक पूछे जाने वाले टॉपिक- उत्तोलक (LEVER) Rapid Series", lever);
+    drops("प्रथम उत्तोलक, द्वितीय उत्तोलक श्रेणी। physics Lever important concept GK GS", lever);
+    drops("উত্তোলক MCQ | Lever", lever);
+    keeps("উত্তোলক কী? Lever explained", lever); keeps("What is a lever? Simple machines explained", lever);
+    drops("উত্তোলক কী? Lever explained", { ...lever, topic: "उत्तोलक", lang: "hi" });
+    keeps("उत्तोलक क्या है? Lever", { ...lever, topic: "उत्तोलक", lang: "hi" });
   },
   "a history scan may show history videos": () => {
     for (const subject of ["History", "ইতিহাস", "इतिहास"]) keeps("১৫৭৫ সাল: নৌকা ও নৌযুদ্ধের ইতিহাস", { ...BOAT, subject });
-    keeps("War memorial", { topic: "War memorial", concept: "war memorial", subject: "Civics" });
+    keeps("Why we have a war memorial", { topic: "War memorial", concept: "war memorial", subject: "Civics" });
   },
   "query asks for a lesson in the child's language, without the subject": async () => {
     const q = async (query) => { await call(query, []); return searches[0].get("q"); };
-    assert.equal(await q({ ...BOAT, lang: "bn" }), "নৌকা কী এবং কীভাবে কাজ করে সহজ ভাষায়");
-    assert.equal(await q({ ...BOAT_HI, lang: "hi" }), "नाव क्या है और कैसे काम करता है आसान भाषा में");
-    assert.equal(await q({ topic: "Lever (tool)", subject: "Physics", lang: "en" }), "what is Lever and how does it work for kids");
+    assert.equal(await q({ ...BOAT, lang: "bn" }), "নৌকা সম্পর্কে জানুন");
+    assert.equal(await q({ ...BOAT_HI, lang: "hi" }), "नाव के बारे में जानकारी");
+    assert.equal(await q({ topic: "Lever (tool)", subject: "Physics", lang: "en" }), "Lever explained for students");
   },
   "a maths scan may show maths videos, but not exam coaching": () => {
     const about = { topic: "ভগ্নাংশ", concept: "fractions", subject: "Mathematics" };
@@ -122,18 +154,29 @@ const tests = {
   "description counts if clean, after title matches": () => {
     assert.deepEqual(titles([v("ভেসে থাকার বিজ্ঞান", "নৌকা কেন ভাসে"), v("Speed tricks", "boat sums, SSC and WBCS"), v("How a boat floats")], BOAT), ["How a boat floats", "ভেসে থাকার বিজ্ঞান"]);
   },
+  "31 Dec: nothing fits the first search, so one more search with the English name": async () => {
+    const r = await call({ topic: "ট্রলার", concept: "trawler", subject: "Geography", lang: "bn" }, [v("পাইথন কী, কেন এবং কীভাবে?")]);
+    assert.deepEqual(searches.map((s) => s.get("q")), ["ট্রলার সম্পর্কে জানুন", "ট্রলার trawler"]);
+    assert.deepEqual(r.body.videos, []); assert.deepEqual(logged(), [false, null, null]);
+    await call({ topic: "Kite", concept: "kite", lang: "en" }, []);
+    assert.deepEqual(searches.map((s) => s.get("q")), ["Kite explained for students", "what is Kite"]);
+  },
+  "a fitting first result needs no second search": async () => {
+    const r = await call({ topic: "বাঘ", concept: "tiger", subject: "Biology", lang: "bn" }, [v("বাঘ সম্পর্কে অজানা তথ্য", "", "t1")]);
+    assert.equal(searches.length, 1); assert.equal(r.body.videos[0].id, "t1");
+  },
   "query has no coaching padding": async () => {
     for (const lang of ["bn", "hi"]) { await call({ topic: "q-" + lang, lang }, []); assert.doesNotMatch(searches[0].get("q"), /explanation|class/); }
   },
   "chosen video: returned first, ID and readable title saved": async () => {
-    const r = await call({ ...BOAT, lang: "bn" }, [v("নৌকা ও স্রোত", "", "bad"), v("Boats &amp; ships", "", "good")]);
+    const r = await call({ ...BOAT, lang: "bn" }, [v("নৌকা ও স্রোত", "", "bad"), v("Types of boats &amp; ships", "", "good")]);
     assert.equal(r.status, 200); assert.deepEqual(r.body.videos.map((x) => x.id), ["good"]);
-    assert.deepEqual(logged(), [true, "good", "Boats & ships"]);
+    assert.deepEqual(logged(), [true, "good", "Types of boats & ships"]);
   },
   "cached result: no second search, same video logged": async () => {
     const r = await call({ ...BOAT, lang: "bn" }, []);
     assert.equal(r.body.source, "cache"); assert.equal(searches.length, 0);
-    assert.deepEqual(logged(), [true, "good", "Boats & ships"]);
+    assert.deepEqual(logged(), [true, "good", "Types of boats & ships"]);
   },
   "no suitable video: empty list, youtube_hit FALSE, not cached": async () => {
     const q = { topic: "नाव", concept: "boat", lang: "hi" };
