@@ -3,7 +3,10 @@
 // YOUTUBE_API_KEY is stored in Vercel environment variables, never in the browser.
 
 // ─── In-memory cache to save API quota ───────────────────────────────────────
-// Caches search results for 6 hours per topic+lang combination
+// Caches the filtered results for 6 hours per topic+concept+subject+lang.
+// FILTER_VERSION is part of the key: raise it whenever buildQuery() or
+// _lib/videoFilter.js changes, so results chosen by older rules are never served.
+const FILTER_VERSION = "f30b";
 const cache = new Map(); // key → { videos, cachedAt }
 const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 hours
 
@@ -17,28 +20,30 @@ const CORS = {
 // ─── Blank-video logging (backlog C1, 3 Nov 2026) ─────────────────────────────
 // Records on the scan's Neon row whether YouTube found a video. Wrapped so a
 // logging failure never turns into a failed video lookup for the child.
+// video = the one the app plays (the first in the list); null if there is none.
 const { logYoutubeResult } = require("./_lib/scanLogger");
-async function safeLogYoutube(scanId, hit, lang, topic) {
+const { filterVideos, decodeEntities } = require("./_lib/videoFilter");
+async function safeLogYoutube(scanId, video, lang, topic) {
+  const hit = !!video;
   if (!hit) console.warn(`YOUTUBE_NO_VIDEO lang=${lang} topic=${String(topic).slice(0, 60)}`);
   if (!scanId) return;
   try {
-    await logYoutubeResult(scanId, hit);
+    await logYoutubeResult(scanId, hit, hit ? { id: video.id, title: decodeEntities(video.title) } : null);
   } catch (e) {
     console.error("YOUTUBE_LOG_FAILED", e.message);
   }
 }
 
 // ─── Search query builder ─────────────────────────────────────────────────────
-// Builds the best YouTube search query for a given topic, subject and language
-function buildQuery(topic, subject, lang) {
-  const context = subject ? `${topic} ${subject}` : topic;
-  if (lang === "hi") {
-    return `${context} हिंदी में explanation`;
-  }
-  if (lang === "bn") {
-    return `${context} বাংলায় explanation class`;
-  }
-  return `${context} explained educational for students`;
+// Asks for a lesson about the thing itself: what it is and how it works. topic is
+// already in the child's language. The subject is left out because "boat Geography"
+// found river news and naval history, and words like "explanation class" are left
+// out because they pull in exam-coaching channels (Tracker #30).
+function buildQuery(topic, lang) {
+  const name = topic.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim() || topic;
+  if (lang === "hi") return `${name} क्या है और कैसे काम करता है आसान भाषा में`;
+  if (lang === "bn") return `${name} কী এবং কীভাবে কাজ করে সহজ ভাষায়`;
+  return `what is ${name} and how does it work for kids`;
 }
 
 // ─── Main handler ─────────────────────────────────────────────────────────────
@@ -57,34 +62,38 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const { topic, subject = "", lang = "en", scan_id } = req.query;
+  // Never let a browser or proxy keep an old answer either.
+  res.setHeader("Cache-Control", "no-store");
+
+  // topic = the name the child sees (in their language); concept = the English one.
+  const { topic, concept = "", subject = "", lang = "en", scan_id } = req.query;
 
   if (!topic) {
     return res.status(400).json({ error: "Missing topic parameter" });
   }
 
   // Check cache first
-  const cacheKey = `${topic.toLowerCase()}__${subject.toLowerCase()}__${lang}`;
+  const cacheKey = [FILTER_VERSION, topic, concept, subject, lang].join("__").toLowerCase();
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.cachedAt < CACHE_TTL) {
-    await safeLogYoutube(scan_id, true, lang, topic);
+    await safeLogYoutube(scan_id, cached.videos[0], lang, topic);
     return res.status(200).json({ videos: cached.videos, source: "cache" });
   }
 
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) {
-    await safeLogYoutube(scan_id, false, lang, topic);
+    await safeLogYoutube(scan_id, null, lang, topic);
     return res.status(500).json({ error: "YouTube API key not configured on server." });
   }
 
-  const query = buildQuery(topic, subject, lang);
+  const query = buildQuery(topic, lang);
 
   try {
     const params = new URLSearchParams({
       part:       "snippet",
       q:          query,
       type:       "video",
-      maxResults: 5,
+      maxResults: 15,             // the filter below drops some; same API quota cost as 5
       order:      "relevance", // most relevant first
       videoEmbeddable: "true",
       safeSearch: "strict",       // safe for students
@@ -107,13 +116,19 @@ module.exports = async function handler(req, res) {
 
     const data = await ytRes.json();
 
-    if (!data.items || data.items.length === 0) {
-      await safeLogYoutube(scan_id, false, lang, topic);
-      return res.status(404).json({ error: "No videos found for this topic." });
+    const found = data.items || [];
+    const suitable = filterVideos(found, { topic, concept, subject }).slice(0, 5);
+
+    // No suitable video is a normal answer, not an error: the app then shows the
+    // description and quiz without a video. Not cached, so the next scan looks again.
+    if (!suitable.length) {
+      if (found.length) console.warn(`YOUTUBE_ALL_REJECTED count=${found.length} first=${String(found[0].snippet?.title).slice(0, 80)}`);
+      await safeLogYoutube(scan_id, null, lang, topic);
+      return res.status(200).json({ videos: [], source: "api" });
     }
 
     // Map to simple video objects
-    const videos = data.items.map((item) => ({
+    const videos = suitable.map((item) => ({
       id:      item.id.videoId,
       title:   item.snippet.title,
       channel: item.snippet.channelTitle,
@@ -122,13 +137,13 @@ module.exports = async function handler(req, res) {
 
     // Store in cache
     cache.set(cacheKey, { videos, cachedAt: Date.now() });
-    await safeLogYoutube(scan_id, true, lang, topic);
+    await safeLogYoutube(scan_id, videos[0], lang, topic);
 
     return res.status(200).json({ videos, source: "api" });
 
   } catch (err) {
     console.error("YouTube API error:", err.message);
-    await safeLogYoutube(scan_id, false, lang, topic);
+    await safeLogYoutube(scan_id, null, lang, topic);
     return res.status(500).json({ error: "YouTube search failed: " + err.message });
   }
 };
