@@ -1,4 +1,4 @@
-const CACHE_NAME = "curiox-cache-v35";
+const CACHE_NAME = "curiox-cache-v37";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",

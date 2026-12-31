@@ -611,7 +611,7 @@ async function loadVideos(topic, autoplay = false, scanId = null) {
     // 1 · DIKSHA retrieval layer (regional languages)
     if (DIKSHA_LANGS.includes(currentLang)) {
       try {
-        const dkRes = await fetch(`/api/diksha?topic=${encodeURIComponent(topic)}&subject=${encodeURIComponent(currentSubject||'')}&lang=${currentLang}&scan_id=${encodeURIComponent(scanId||'')}`);
+        const dkRes = await fetch(`/api/diksha?topic=${encodeURIComponent(topic)}&concept=${encodeURIComponent(currentConcept)}&subject=${encodeURIComponent(currentSubject||'')}&lang=${currentLang}&scan_id=${encodeURIComponent(scanId||'')}`);
         if (dkRes.ok) {
           const dkData = await dkRes.json();
           if (dkData.videos && dkData.videos.length) videos = dkData.videos;
