@@ -6,7 +6,7 @@
 // Caches the filtered results for 6 hours per topic+concept+subject+lang.
 // FILTER_VERSION is part of the key: raise it whenever buildQuery() or
 // _lib/videoFilter.js changes, so results chosen by older rules are never served.
-const FILTER_VERSION = "f30d";
+const FILTER_VERSION = "f31a";   // 1 Jan 2027: lesson word required, no emoji / "??", video language
 const cache = new Map(); // key → { videos, cachedAt }
 const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 hours
 
@@ -22,7 +22,7 @@ const CORS = {
 // logging failure never turns into a failed video lookup for the child.
 // video = the one the app plays (the first in the list); null if there is none.
 const { logYoutubeResult } = require("./_lib/scanLogger");
-const { filterVideos, decodeEntities } = require("./_lib/videoFilter");
+const { filterVideos, decodeEntities, videoLanguage } = require("./_lib/videoFilter");
 async function safeLogYoutube(scanId, video, lang, topic) {
   const hit = !!video;
   if (!hit) console.warn(`YOUTUBE_NO_VIDEO lang=${lang} topic=${String(topic).slice(0, 60)}`);
@@ -148,8 +148,10 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ videos: [], source: "api" });
     }
 
-    // Map to simple video objects
+    // Map to simple video objects. lang: the video's language, so a Hindi or
+    // Bengali scan can say when the video is in English.
     const videos = suitable.map((item) => ({
+      lang:    videoLanguage(decodeEntities(item.snippet.title), lang),
       id:      item.id.videoId,
       title:   item.snippet.title,
       channel: item.snippet.channelTitle,

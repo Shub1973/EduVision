@@ -390,6 +390,7 @@ const i18n = {
     tryAgainSubj:        'Not clear yet',
     tryAgainDesc:        'I could not see it clearly. Hold it closer or show it from the side, then tap Scan Again.',
     langIndicator:       'ENGLISH VIDEOS',
+    langIndicatorEnglish:'ENGLISH VIDEOS',
     ytLoading:           'Searching YouTube…',
     ytVideosLoading:     'Loading videos…',
     ytFailed:            'YouTube search failed',
@@ -435,6 +436,7 @@ const i18n = {
     tryAgainSubj:        'अभी साफ़ नहीं दिखा',
     tryAgainDesc:        'यह साफ़ नहीं दिखा। इसे कैमरे के और पास लाएँ या बगल से दिखाएँ, फिर “फिर से स्कैन करें” दबाएँ।',
     langIndicator:       'हिंदी वीडियो चल रहे हैं',
+    langIndicatorEnglish:'यह वीडियो अंग्रेज़ी में है',
     ytLoading:           'YouTube खोज रहे हैं…',
     ytVideosLoading:     'वीडियो लोड हो रहे हैं…',
     ytFailed:            'YouTube खोज विफल',
@@ -481,6 +483,7 @@ const i18n = {
     tryAgainSubj:        'এখনও স্পষ্ট নয়',
     tryAgainDesc:        'জিনিসটা ভালো করে দেখা যায়নি। আরও কাছে ধরো বা পাশ থেকে দেখাও, তারপর “আবার স্ক্যান করুন” চাপো।',
     langIndicator:       'বাংলা ভিডিও চলছে',
+    langIndicatorEnglish:'এই ভিডিওটি ইংরেজিতে',
     ytLoading:           'ভিডিও খোঁজা হচ্ছে…',
     ytVideosLoading:     'ভিডিও লোড হচ্ছে…',
     ytFailed:            'ভিডিও খোঁজা ব্যর্থ হয়েছে',
@@ -667,6 +670,15 @@ function renderVideoList(videos, autoplay) {
   });
 }
 
+// Is this an English video on a Hindi or Bengali scan? /api/youtube says so in
+// v.lang; DIKSHA items are in the scan's language. Without v.lang, a title with
+// no Devanagari or Bengali letters counts as English.
+function videoInEnglish(v) {
+  if (currentLang === 'en' || v.kind) return false;
+  if (v.lang) return v.lang === 'en';
+  return !/[ऀ-ॿঀ-৿]/.test(v.title || '');
+}
+
 // Plays one video item (DIKSHA mp4, DIKSHA-YouTube, or plain YouTube)
 // and updates title / channel / attribution lines.
 function playVideoItem(v, autoplay) {
@@ -679,6 +691,11 @@ function playVideoItem(v, autoplay) {
   }
 
   document.getElementById('video-title-display').textContent = v.title;
+  // 1 Jan 2027 combined test: a Hindi scan played an English video under "हिंदी
+  // वीडियो चल रहे हैं". An English video on a Hindi or Bengali scan now says so.
+  const ind = document.getElementById('lang-indicator');
+  ind.textContent = _t(videoInEnglish(v) ? 'langIndicatorEnglish' : 'langIndicator');
+  ind.className = videoInEnglish(v) ? 'en' : currentLang;
   document.getElementById('video-channel-display').textContent =
     '▶ ' + (v.channel || v.source || 'DIKSHA');
 
@@ -1154,6 +1171,18 @@ function logCapture(scanId, capture) {
   } catch (e) {}
 }
 
+// Topic tags on screen (1 Jan 2027 combined test): Hindi and Bengali scans show
+// related_topics_local, the same topics in the scan's language. related_topics
+// (English) is kept for the video search. English scans, or a reply without a
+// usable translation, show related_topics as before.
+function topicsToShow(data) {
+  const english = Array.isArray(data.related_topics) ? data.related_topics : [];
+  const local = data.related_topics_local;
+  if (currentLang !== 'en' && Array.isArray(local) && local.length &&
+      local.every(t => typeof t === 'string' && t.trim())) return local;
+  return english;
+}
+
 async function analyzeFrame(base64, capture) {
   analyzing=true; setScanning(true);
   const vf=document.getElementById('viewfinder');
@@ -1237,7 +1266,7 @@ function showResult(data){
   currentConcept = data.concept || '';   // English name: helps the server check the video fits
 
   const topicsEl=document.getElementById('topics-row'); topicsEl.innerHTML='';
-  (data.related_topics||[]).slice(0,4).forEach(t=>{
+  topicsToShow(data).slice(0,4).forEach(t=>{
     const c=document.createElement('div'); c.className='topic-chip'; c.textContent=t; topicsEl.appendChild(c);
   });
 

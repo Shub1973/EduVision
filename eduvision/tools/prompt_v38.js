@@ -72,6 +72,21 @@ const REPLACEMENTS = [
   ],
 ];
 
+// 8. Related topics on screen in the scan's language (1 Jan 2027 combined test:
+//    "boat, canal, rivers" showed in English on Hindi and Bengali scans). For hi
+//    and bn the reply also has related_topics_local, the same topics translated,
+//    which the app shows; related_topics stays in English for the video search.
+//    The English prompt is unchanged.
+const LOCAL_TOPIC_LANGS = ["hi", "bn"];
+const LOCAL_TOPICS = [
+  ['"related_topics":["a","b","c"],', '"related_topics":["a","b","c"],"related_topics_local":["a","b","c"],'],
+  [
+    "- related_topics: exactly 3, one or two English words each",
+    "- related_topics: exactly 3, one or two English words each\n- related_topics_local: the same 3 topics in the same order, translated into the requested language and script, one to three words each",
+  ],
+  ["related_topics [],", "related_topics [], related_topics_local [],"],
+];
+
 // 7. Class from the pilot link (board decision, 1 Jan 2027): ?class=5 is stored on
 //    the device and sent with each scan as student_class. With a class 1-12 one
 //    paragraph is added at the end, so the description, related topics and quiz
@@ -95,6 +110,12 @@ function buildPromptV38(lang, langInstruction, studentClass) {
     p = p.replace(oldText, newText);
   }
   if (/at the waist/i.test(p)) throw new Error("prompt_v38: the dhak is still 'hung at the waist'");
+  if (LOCAL_TOPIC_LANGS.includes(lang)) {
+    for (const [oldText, newText] of LOCAL_TOPICS) {
+      if (!p.includes(oldText)) throw new Error("prompt_v38: text for related_topics_local not found: " + oldText.slice(0, 60));
+      p = p.replace(oldText, newText);
+    }
+  }
   const n = normalizeStudentClass(studentClass);
   if (n) p += classParagraph(n);
   return p;
