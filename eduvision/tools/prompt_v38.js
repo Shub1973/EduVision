@@ -72,7 +72,20 @@ const REPLACEMENTS = [
   ],
 ];
 
-function buildPromptV38(lang, langInstruction) {
+// 7. Class from the pilot link (board decision, 1 Jan 2027): ?class=5 is stored on
+//    the device and sent with each scan as student_class. With a class 1-12 one
+//    paragraph is added at the end, so the description, related topics and quiz
+//    fit that class. Without one (or anything else) the prompt is unchanged.
+function normalizeStudentClass(raw) {
+  const s = String(raw === undefined || raw === null ? "" : raw).trim();
+  return /^(?:[1-9]|1[0-2])$/.test(s) ? Number(s) : null;
+}
+
+function classParagraph(n) {
+  return `\n\nSTUDENT'S CLASS: this student is in Class ${n}. Recognise and name the concept exactly as above: the class does not change "concept", "display_name", "subject", "confidence", when to answer "none", or the length limits. Fit "description", "related_topics" and the quiz to Class ${n}: explain the part of the topic that Class ${n} students learn, in words they know, and pick related topics they meet in Class ${n} or earlier (for a leaf: its parts and venation for Class 5, photosynthesis for Class 7). Wherever the rules above say Class 5-8, read Class ${n}.`;
+}
+
+function buildPromptV38(lang, langInstruction, studentClass) {
   let p = buildPromptV37(lang, langInstruction);
   const dhak = DHAK_FIXES.filter(([oldText]) => p.includes(oldText));
   if (dhak.length !== 1) throw new Error("prompt_v38: expected one dhak line in the v3.7 prompt for " + lang + ", found " + dhak.length);
@@ -82,7 +95,9 @@ function buildPromptV38(lang, langInstruction) {
     p = p.replace(oldText, newText);
   }
   if (/at the waist/i.test(p)) throw new Error("prompt_v38: the dhak is still 'hung at the waist'");
+  const n = normalizeStudentClass(studentClass);
+  if (n) p += classParagraph(n);
   return p;
 }
 
-module.exports = { buildPromptV38 };
+module.exports = { buildPromptV38, normalizeStudentClass };

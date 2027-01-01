@@ -716,6 +716,12 @@ function isPilotPhone() { return lsGet('cx_pilot') === '1'; }
 // school/teacher phone is opened once with ?shared=1 (e.g. ?pilot=1&shared=1)
 // and remembers it; ?shared=0 removes the mark. Only marked devices time out.
 function isSharedDevice() { return lsGet('cx_shared') === '1'; }
+// Class (board decision, 1 Jan 2027): the pilot link can say the class, e.g.
+// ?pilot=1&shared=1&class=5. It is remembered on the device (Next student keeps
+// it) and sent with every scan, so the explanation and quiz fit that class.
+// ?class=0 removes it; anything but 1-12 is ignored. No class: no change.
+const CLASS_RE = /^(?:[1-9]|1[0-2])$/;
+function getStudentClass() { return lsGet('cx_class'); }
 
 // ── Shared pilot devices (Tracker #29, 18 Dec 2026) ──────────────────────────
 // A lab computer or a school/teacher phone is used by several children in turn.
@@ -799,6 +805,11 @@ function initStudentCode() {
   migrateGamToStudent();
   if (p.get('shared') === '1') lsSet('cx_shared', '1');
   else if (p.get('shared') === '0') lsSet('cx_shared', '');
+  if (p.has('class')) {
+    const c = (p.get('class') || '').trim();
+    if (CLASS_RE.test(c)) lsSet('cx_class', c);
+    else if (c === '0') lsSet('cx_class', '');
+  }
   // Browser closed and opened again later on a shared computer: the stored code
   // has timed out too. (A ?code= from a QR card below still sets the new code.)
   const lastSeen = parseInt(lsGet('cx_last_active') || '0', 10);
@@ -811,9 +822,9 @@ function initStudentCode() {
   // Tracker #30: a code from a QR card is checked like a typed one (below). Until
   // then nothing is saved, and the previous child's code is not used either.
   if (fromUrl && fromUrl !== getStudentCode()) lsSet('cx_student', '');
-  if (p.has('code') || p.has('pilot') || p.has('shared')) {
+  if (p.has('code') || p.has('pilot') || p.has('shared') || p.has('class')) {
     // Keep the code out of bookmarks and the home-screen shortcut.
-    p.delete('code'); p.delete('pilot'); p.delete('shared');
+    p.delete('code'); p.delete('pilot'); p.delete('shared'); p.delete('class');
     const q = p.toString();
     try { history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); } catch (e) {}
   }
@@ -1150,7 +1161,7 @@ async function analyzeFrame(base64, capture) {
   try {
     const scanId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('scan_'+Date.now()+'_'+Math.random().toString(36).slice(2));
     window._lastScanId = scanId;
-    const res = await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({imageBase64:base64,mediaType:'image/jpeg',lang:currentLang,scan_id:scanId,student_code:getStudentCode()||undefined})});
+    const res = await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({imageBase64:base64,mediaType:'image/jpeg',lang:currentLang,scan_id:scanId,student_code:getStudentCode()||undefined,student_class:getStudentClass()||undefined})});
     if(res.status===429){toast(_t('toastRateLimit'));return;}
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error||'Server error');}
     const parsed=await res.json();

@@ -97,7 +97,8 @@ module.exports = async function handler(req, res) {
   }
 
   // Validate request body
-  const { imageBase64, mediaType = "image/jpeg", lang = "en", scan_id, student_code } = req.body || {};
+  // student_class: from the pilot link (?class=5); only the v3.8 prompt uses it.
+  const { imageBase64, mediaType = "image/jpeg", lang = "en", scan_id, student_code, student_class } = req.body || {};
 
   // Pilot student code (added 21 Nov 2026), e.g. "AGS-023". The app asks for it
   // once and sends it with every scan. Only the code is stored - the code-to-name
@@ -262,7 +263,7 @@ If no concept qualifies: concept "none", has_educational_content false, confiden
   const prompt = process.env.PROMPT_VERSION === "v1" ? PROMPT_V1
                : process.env.PROMPT_VERSION === "v2" ? PROMPT_V2
                : process.env.PROMPT_VERSION === "v3" ? PROMPT_V3
-               : buildPromptV38(lang, langInstruction);
+               : buildPromptV38(lang, langInstruction, student_class);
   // Recorded with every scan so pilot data says which prompt produced it.
   const promptVersion = process.env.PROMPT_VERSION === "v1" ? "v1"
                       : process.env.PROMPT_VERSION === "v2" ? "v2"
